@@ -163,7 +163,8 @@ public class SecurityConfig {
                 // Listing attendance is manager-only
                 .requestMatchers(HttpMethod.GET,
                         "/prezenca",
-                        "/prezenca/nv"
+                        "/prezenca/nv",
+                        "/prezenca/raporti-mujor"
                 ).hasRole("MENAXHER")
 
                 .requestMatchers("/prezenca/**").hasAnyRole("PUNTOR", "MENAXHER")

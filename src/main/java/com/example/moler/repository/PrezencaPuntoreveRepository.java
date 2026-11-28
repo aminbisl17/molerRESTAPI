@@ -168,6 +168,29 @@ public interface PrezencaPuntoreveRepository
             @Param("statuset") List<String> statuset
     );
 
+    // Monthly report: per worker, verified days (half day = 0.5) and the sum of pagesa_sot
+    // in [nga, deri]. Active workers always appear; inactive ones only if they worked.
+    // Row: [id, emri, mbiemri, ditetEPunes, shuma]
+    @Query("""
+        SELECT pu.id, pu.emri, pu.mbiemri,
+               COALESCE(SUM(CASE WHEN p.llojiOrarit = 'h' THEN 0.5
+                                 WHEN p.id IS NOT NULL THEN 1.0
+                                 ELSE 0.0 END), 0.0),
+               COALESCE(SUM(p.pagesaSot), 0)
+        FROM puntori pu
+        LEFT JOIN prezencapuntoreve p
+               ON p.puntori = pu
+              AND p.statusi = 'v'
+              AND p.dita BETWEEN :nga AND :deri
+        WHERE pu.statusi = 'a' OR p.id IS NOT NULL
+        GROUP BY pu.id, pu.emri, pu.mbiemri
+        ORDER BY pu.emri, pu.mbiemri, pu.id
+    """)
+    List<Object[]> findRaportiMujor(
+            @Param("nga") LocalDate nga,
+            @Param("deri") LocalDate deri
+    );
+
     // Of the given ids, the attendance that includes at least one of this manager's projects
     @Query("""
         SELECT p

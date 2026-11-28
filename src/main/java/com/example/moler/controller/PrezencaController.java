@@ -95,6 +95,26 @@ public ResponseEntity<?> getTeGjithaPrezencat(
     );
 }
 
+// Monthly report of all workers for the current month (manager only)
+@GetMapping("/raporti-mujor")
+public ResponseEntity<?> getRaportiMujor(
+        @RequestHeader("Authorization") String authorization) {
+
+    if (authorization == null || !authorization.startsWith("Bearer ")) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(Map.of("message", "Access token is missing"));
+    }
+
+    String token = authorization.substring(7);
+
+    if (!"ROLE_MENAXHER".equals(jwtUtil.extractRole(token))) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Map.of("message", "Nevoitet qasja e menaxherit"));
+    }
+
+    return ResponseEntity.ok(prezencaService.getRaportiMujor());
+}
+
 @GetMapping("/puntori/{idPuntorit}")
 public ResponseEntity<?> getPrezencatEPuntorit(
         @RequestHeader("Authorization") String authorization,

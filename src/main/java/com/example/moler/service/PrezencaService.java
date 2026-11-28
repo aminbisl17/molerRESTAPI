@@ -5,6 +5,7 @@ import com.example.moler.dto.Prezenca.PerditesoPrezenceRequest;
 import com.example.moler.dto.Prezenca.PrezencaFormDataResponse;
 import com.example.moler.dto.Prezenca.PrezencaPaVerifikuarResponse;
 import com.example.moler.dto.Prezenca.PrezencaResponse;
+import com.example.moler.dto.Prezenca.RaportiMujorResponse;
 import com.example.moler.exception.ResourceNotFoundException;
 import com.example.moler.model.ProjektiPrezencaPuntoret;
 import com.example.moler.model.prezencapuntoreve;
@@ -24,7 +25,10 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -643,5 +647,24 @@ public class PrezencaService {
                 arsyejaAnulimit,
                 dataAnulimit
         );
+    }
+
+    // Monthly report for all workers: verified days worked and the sum of pagesa_sot
+    @Transactional(readOnly = true)
+    public List<RaportiMujorResponse> getRaportiMujor() {
+
+        YearMonth muaji = YearMonth.now(ZoneId.of("Europe/Skopje"));
+
+        return prezencaRepository
+                .findRaportiMujor(muaji.atDay(1), muaji.atEndOfMonth())
+                .stream()
+                .map(r -> new RaportiMujorResponse(
+                        ((Number) r[0]).longValue(),
+                        (String) r[1],
+                        (String) r[2],
+                        ((Number) r[3]).doubleValue(),
+                        new BigDecimal(r[4].toString()).setScale(2, RoundingMode.HALF_UP)
+                ))
+                .toList();
     }
 }

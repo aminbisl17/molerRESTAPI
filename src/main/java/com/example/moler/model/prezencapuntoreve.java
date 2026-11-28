@@ -1,6 +1,7 @@
 package com.example.moler.model;
 
 import jakarta.persistence.*;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -39,6 +40,14 @@ public class prezencapuntoreve {
 
     @Column(name = "data_krijimit", insertable = false, updatable = false)
     private LocalDateTime dataKrijimit;
+
+    // Pay earned for this day; filled by the database, read-only here
+    @Column(name = "pagesa_sot", insertable = false, updatable = false)
+    private BigDecimal pagesaSot;
+
+    public BigDecimal getPagesaSot() {
+        return pagesaSot;
+    }
 
     public Long getId() {
         return id;
