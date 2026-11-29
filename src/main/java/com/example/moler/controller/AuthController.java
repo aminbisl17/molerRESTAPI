@@ -467,8 +467,7 @@ public ResponseEntity<?> registerCompany(
         @RequestBody RegisterCompanyDTO dto
 ) {
 
-    if (dto.tenantKey() == null || dto.tenantKey().isBlank()
-            || dto.company_name() == null || dto.company_name().isBlank()
+    if (dto.company_name() == null || dto.company_name().isBlank()
             || dto.username() == null || dto.username().isBlank()
             || dto.password() == null || dto.password().isBlank()) {
 
@@ -486,23 +485,15 @@ public ResponseEntity<?> registerCompany(
                 .body(Map.of("message", "Password must contain at least 8 characters"));
     }
 
-    // Find the active tenant
-    List<Map<String, Object>> tenants = jdbcTemplate.queryForList(
-            """
-            SELECT id
-            FROM dbo.tenants
-            WHERE tenant_key = ?
-              AND is_active = 1
-            """,
-            dto.tenantKey().trim()
-    );
+    // Tenant of this request (X-Tenant-ID header or Origin domain);
+    // TenantFilter has already rejected unknown and inactive tenants
+    Long tenantId = TenantContext.getTenantId();
+    String tenantKey = TenantContext.getTenantKey();
 
-    if (tenants.isEmpty()) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(Map.of("message", "Tenant not found or inactive"));
+    if (tenantId == null || tenantKey == null) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Map.of("message", "Missing tenant information"));
     }
-
-    Long tenantId = ((Number) tenants.get(0).get("id")).longValue();
 
     // Check whether this tenant already has a company account
     Integer tenantAccountCount = jdbcTemplate.queryForObject(
@@ -560,7 +551,7 @@ public ResponseEntity<?> registerCompany(
                     "message", "Company registered successfully",
                     "companyName", dto.company_name().trim(),
                     "username", dto.username().trim(),
-                    "tenantKey", dto.tenantKey().trim()
+                    "tenantKey", tenantKey
             ));
 }
 }

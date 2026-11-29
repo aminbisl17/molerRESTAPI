@@ -112,6 +112,8 @@ public class TenantFilter extends OncePerRequestFilter {
             TenantContext.setTenant(tenant.schemaName());
             TenantContext.setTenantId(tenant.id());
             TenantContext.setTenantKey(tenant.tenantKey());
+            TenantContext.setTvshEnabled(tenant.tvshEnabled());
+            TenantContext.setPayrollEnabled(tenant.payrollEnabled());
 
             chain.doFilter(request, response);
 
