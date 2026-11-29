@@ -9,6 +9,7 @@ import com.example.moler.model.menaxheri;
 import com.example.moler.model.puntori;
 import com.example.moler.repository.MenaxheriRepository;
 import com.example.moler.repository.PuntoriRepository;
+import com.example.moler.service.TenantService;
 
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -40,6 +41,7 @@ public class AuthController {
    private final SecureRandom secureRandom = new SecureRandom();
     private final JdbcTemplate jdbcTemplate;
     private final PuntoriRepository puntoriRepository;
+    private final TenantService tenantService;
 
     @Autowired
     private BCryptPasswordEncoder passwordEncoder;
@@ -50,13 +52,15 @@ public class AuthController {
         @org.springframework.beans.factory.annotation.Qualifier("menaxheriAuthManager")
         AuthenticationManager menaxheriAuthManager,
         JwtUtil jwtUtil,
-        JdbcTemplate jdbcTemplate
+        JdbcTemplate jdbcTemplate,
+        TenantService tenantService
 ) {
     this.menaxheriRepository = menaxheriRepository;
     this.puntoriRepository = puntoriRepository;
     this.menaxheriAuthManager = menaxheriAuthManager;
     this.jwtUtil = jwtUtil;
     this.jdbcTemplate = jdbcTemplate;
+    this.tenantService = tenantService;
 }
 
 @PostMapping("/refresh")
@@ -485,32 +489,6 @@ public ResponseEntity<?> registerCompany(
                 .body(Map.of("message", "Password must contain at least 8 characters"));
     }
 
-    // Tenant of this request (X-Tenant-ID header or Origin domain);
-    // TenantFilter has already rejected unknown and inactive tenants
-    Long tenantId = TenantContext.getTenantId();
-    String tenantKey = TenantContext.getTenantKey();
-
-    if (tenantId == null || tenantKey == null) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(Map.of("message", "Missing tenant information"));
-    }
-
-    // Check whether this tenant already has a company account
-    Integer tenantAccountCount = jdbcTemplate.queryForObject(
-            """
-            SELECT COUNT(*)
-            FROM dbo.companyauth
-            WHERE TenantId = ?
-            """,
-            Integer.class,
-            tenantId
-    );
-
-    if (tenantAccountCount != null && tenantAccountCount > 0) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(Map.of("message", "This tenant already has a company account"));
-    }
-
     // Check username uniqueness
     Integer usernameCount = jdbcTemplate.queryForObject(
             """
@@ -527,31 +505,20 @@ public ResponseEntity<?> registerCompany(
                 .body(Map.of("message", "Username already exists"));
     }
 
-    // BCrypt password hashing
-    String hashedPassword = passwordEncoder.encode(dto.password());
-
-    jdbcTemplate.update(
-            """
-            INSERT INTO dbo.companyauth (
-                TenantId,
-                company_name,
-                Username,
-                Password
-            )
-            VALUES (?, ?, ?, ?)
-            """,
-            tenantId,
-            dto.company_name().trim(),
+    // Creates the whole tenant: SQL login, schema with all tables,
+    // dbo.tenants row and this company account (see TenantService)
+    TenantService.RegisteredCompany registered = tenantService.registerCompany(
+            dto.company_name(),
             dto.username().trim(),
-            hashedPassword
+            passwordEncoder.encode(dto.password())
     );
 
     return ResponseEntity.status(HttpStatus.CREATED)
             .body(Map.of(
                     "message", "Company registered successfully",
-                    "companyName", dto.company_name().trim(),
+                    "companyName", registered.tenant().name(),
                     "username", dto.username().trim(),
-                    "tenantKey", tenantKey
+                    "tenantKey", registered.tenant().tenantKey()
             ));
 }
 }

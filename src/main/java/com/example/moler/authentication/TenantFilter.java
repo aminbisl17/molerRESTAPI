@@ -33,6 +33,7 @@ public class TenantFilter extends OncePerRequestFilter {
 
         return path.startsWith("/actuator")
                 || path.startsWith("/auth/company/enrollment/verify")
+                || path.startsWith("/auth/company/register") // creates the tenant
                 || "OPTIONS".equalsIgnoreCase(request.getMethod());
     }
 

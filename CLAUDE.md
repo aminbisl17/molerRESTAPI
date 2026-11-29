@@ -80,7 +80,7 @@ Style used across the code: controllers often read the user id/role directly fro
 ### Tenant resolution — every request
 - Each company (tenant) has its **own SQL Server schema**. Central table: `dbo.tenants` (`id, tenant_key, schema_name, name, is_active, domain, created_at`).
 - `TenantFilter` reads header **`X-Tenant-ID`** (= `tenant_key`); if absent, uses the host of the `Origin` header and looks up `tenants.domain`. Missing/unknown → 400, inactive → 403.
-  Skipped for `/actuator/**`, `/auth/company/enrollment/verify`, and `OPTIONS`.
+  Skipped for `/actuator/**`, `/auth/company/register`, `/auth/company/enrollment/verify`, and `OPTIONS`.
 - The lookup (`TenantService.findByKey` / `findByDomain`) is `dbo.tenants LEFT JOIN dbo.companyauth ON TenantId` and also reads the company tax flags `tvsh_enabled` and `payroll_enabled` (missing company row = both false). **This query runs on every request: a wrong column name here breaks the whole API.**
 - It stores schema name, tenant id, key and the two tax flags in `TenantContext` (ThreadLocal; `TenantContext.isTvshEnabled()` / `isPayrollEnabled()`), cleared after the request.
 - Hibernate is schema-multi-tenant: `TenantIdentifierResolver` returns the schema (default `dbo`), and `SchemaMultiTenantConnectionProvider` runs `EXECUTE AS USER = '<schema>_user'` on each connection (and `REVERT` on release). Schema names must match `^[a-z][a-z0-9_]{0,127}$`. So unqualified table names resolve to the tenant's schema.
@@ -100,10 +100,17 @@ Style used across the code: controllers often read the user id/role directly fro
 `JwtAuthFilter`: skips `/auth/company/**` and `/ws**`; `validateToken` accepts only tokens **without** `type`; token `tenantId` must equal the current tenant (else 403 "Tenant mismatch"); loads the user with `MenaxheriDetailsService` or `PuntoriDetailsService` depending on role.
 
 ### Company onboarding flow (tables in `dbo`: `companyauth`, `companyauth_codes`)
-1. `POST /auth/company/register` `{company_name, username, password}` with header `X-Tenant-ID` — the tenant comes from the request (`TenantContext`), not the body; one company account per tenant.
+1. `POST /auth/company/register` `{company_name, username, password}`, **no tenant header** → `{tenantKey, companyName, username}` (201). This **creates a whole new tenant** via `TenantService.registerCompany` (see "Tenant provisioning" below); one company account per tenant.
 2. `POST /auth/company/login` → `{companyToken}`.
 3. `POST /auth/company/enrollment/code` (Bearer companyToken) → 6-digit code, BCrypt-hashed in DB, valid 5 min. **Dev behavior: the code is returned in the response.**
 4. `POST /auth/company/enrollment/verify` `{username, code}` (no tenant header needed) → `{tenantKey, companyName}`. The app then sends `X-Tenant-ID: tenantKey` on all requests.
+
+### Tenant provisioning (`TenantService.registerCompany`)
+- Generates `tenant_key` (`"t"` + 15 random `[a-z0-9]`) and schema name (slug of the company name, max 30 chars, + `_` + 4 random chars, e.g. `moleri_endrit_x7q2`).
+- Step 1: `CREATE LOGIN [<schema>_user]` with a random password, on a **separate connection to `master`** (Azure SQL only allows it there, outside a transaction). URL = `spring.datasource.url` with `database=master`, same credentials, so the app's DB login must be the **server admin or in the `loginmanager` role in master**. The password is not stored or returned (the app only uses `EXECUTE AS USER`).
+- Step 2, one transaction on the app DB: `db/TenantProvision.sql` (schema, `CREATE USER ... FOR LOGIN`, `GRANT SELECT/INSERT/UPDATE/DELETE/EXECUTE ON SCHEMA`, `GRANT SELECT ON dbo.tatimet`) → `db/TenantTemplate.sql` (all tables, constraints, indexes, triggers) → `dbo.tenants` row → `dbo.companyauth` row. On failure: rollback + `DROP LOGIN`.
+- Scripts are in `src/main/resources/db/`, batches split on `GO` lines, placeholder `{{SCHEMA}}`.
+- **`TenantTemplate.sql` is generated, do not edit it.** To change the tenant schema: change the DB, in SSMS *Generate Scripts* for the tenant tables (any schema, default `dbo`), save as `sql/export/DBTemplate.sql`, run `py sql/tools/make_tenant_template.py sql/export/DBTemplate.sql` (`--schema x` if exported from another schema). The tool moves objects to `{{SCHEMA}}`, leaves out `tenants`/`companyauth`/`companyauth_codes`/`tatimet`, other schemas, `USE`/users/logins/grants, and qualifies table names used inside triggers; exit code 1 = warnings to read. Existing tenants still need hand-written migrations in `sql/migrations/`.
 
 ### User login
 - Manager: `POST /auth/menaxheri/login` `{username, password}` → `{accessToken, refreshToken}`.
@@ -121,7 +128,8 @@ Access rules come from `SecurityConfig` **plus** extra role checks inside contro
 | POST | `/auth/refresh` | see §4 |
 | POST | `/auth/menaxheri/login` | |
 | POST | `/auth/menaxheri/logout` | only clears a `refreshToken` cookie (204) |
-| POST | `/auth/company/register`, `/login`, `/enrollment/code`, `/enrollment/verify` | see §4 |
+| POST | `/auth/company/register` | **creates a new tenant** (schema + SQL login + tables); no `X-Tenant-ID` |
+| POST | `/auth/company/login`, `/enrollment/code`, `/enrollment/verify` | see §4 |
 
 ### Manager — `MenaxheriController` `/menaxheri`
 | Method | Path | Access | Notes |
@@ -190,7 +198,7 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 
 | Entity (class) | Table | Key fields / notes |
 |---|---|---|
-| `tenants` | `dbo.tenants` | central tenant registry |
+| — (JDBC only) | `dbo.tenants` | central tenant registry (read/written by `TenantService` with `JdbcTemplate`, no entity) |
 | — (JDBC only) | `dbo.companyauth`, `dbo.companyauth_codes` | company accounts and enrollment codes. `companyauth` also holds `tvsh_enabled` (charges VAT on services) and `payroll_enabled` (withholds pension + TAP), BIT default 0; `UQ_companyauth_tenant` = one row per tenant |
 | `Tatim` | `dbo.tatimet` | tax rates shared by all tenants: `lloji` (`tvsh`, `pensioni_puntori`, `pensioni_punedhenesi`, `tap`), `perqindja`, TAP bracket `kufiri_poshtem`/`kufiri_siperm` (null for flat rates), validity `data_fillimit`/`data_mbarimit` (null = still valid). `TatimRepository.findValideNeDate(lloji, date)`. Tenant DB users need `GRANT SELECT ON dbo.tatimet` |
 | `menaxheri` | `menaxheri` | emri, mbiemri, numri_telefonit (unique), email, username (unique), password |
@@ -235,10 +243,11 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## 8. Known issues / gotchas (verify before relying on them)
 
 - `GET /projekti`, `/projekti/form-data`, `PUT /projekti/{id}` rely only on `SecurityConfig` (no controller checks); `PUT` doesn't verify the manager is assigned to the project.
-- `TenantService.registerTenant(name, schemaName, domain)` **generates the `tenant_key` itself** (`"t"` + 15 random `[a-z0-9]`, checked unique against `dbo.tenants`; never supplied by the caller). It (creates schema + DB user from `db/TenantProvision.sql` / `db/TenantTemplate.sql`) is not called anywhere, and those SQL files are **not in the repo**; tenants have so far been created by hand. `dbo.tenants`, `dbo.companyauth` and `dbo.companyauth_codes` must exist **only in `dbo`**, never in tenant schemas — keep them out of the tenant template.
-- `TenantService.deleteTenant(tenantKey, confirmSchemaName)` permanently deletes a tenant in one transaction: drops every object in its schema (FKs → temporal versioning off → views/procs → tables → functions → synonyms/sequences → types), the schema, the `<schema>_user` DB user, and its rows in `dbo.companyauth_codes`, `dbo.companyauth`, `dbo.tenants`. Refuses unregistered/protected schemas, a wrong confirmation, or FKs from other schemas into it. Not exposed by any endpoint; does not remove a server login.
+- `POST /auth/company/register` is public and creates a schema + server login per call: there is no rate limit or invite check yet.
+- `dbo.tenants`, `dbo.companyauth`, `dbo.companyauth_codes`, `dbo.tatimet` must exist **only in `dbo`**, never in tenant schemas (the template tool leaves them out). `dbo` itself still holds a copy of the tenant tables (the original single tenant): never write `dbo.` in front of a tenant table in a query, or it reads that copy instead of the tenant's.
+- `TenantService.deleteTenant(tenantKey, confirmSchemaName)` permanently deletes a tenant in one transaction: drops every object in its schema (FKs → temporal versioning off → views/procs → tables → functions → synonyms/sequences → types), the schema, the `<schema>_user` DB user, and its rows in `dbo.companyauth_codes`, `dbo.companyauth`, `dbo.tenants`; after commit drops the `<schema>_user` login in master (`loginDropped=false` if that failed). Refuses unregistered/protected schemas, a wrong confirmation, or FKs from other schemas into it. Not exposed by any endpoint.
 - The enrollment code is returned in the API response (dev mode); production should send it via email/SMS.
-- `HELP.md` and `.vscode/` are gitignored.
+- `.vscode/` is gitignored.
 
 ---
 
@@ -246,7 +255,7 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
 
-- **Unreleased** — `PUT /menaxheri/update` is now manager-only (added to the MENAXHER matcher and a role check in the controller; previously a worker token could update the manager with the same id). Removed the non-existent `/puntori/refresh` and `/puntori/logout` from the public matchers. Added `CLAUDE.md`. Tax groundwork: `tvsh_enabled` / `payroll_enabled` on `dbo.companyauth` (read into `TenantInfo` / `TenantContext`), new `dbo.tatimet` table with `Tatim` entity and `TatimRepository`, migration `sql/migrations/2026-11-29_tatimet.sql`. Added `TenantService.deleteTenant` (drops a whole tenant schema + its dbo rows). `registerTenant` now generates a unique random `tenant_key`. **API change:** `POST /auth/company/register` no longer takes `tenantKey` in the body; it uses the tenant from the `X-Tenant-ID` header.
+- **Unreleased** — `PUT /menaxheri/update` is now manager-only (added to the MENAXHER matcher and a role check in the controller; previously a worker token could update the manager with the same id). Removed the non-existent `/puntori/refresh` and `/puntori/logout` from the public matchers. Added `CLAUDE.md`. Tax groundwork: `tvsh_enabled` / `payroll_enabled` on `dbo.companyauth` (read into `TenantInfo` / `TenantContext`), new `dbo.tatimet` table with `Tatim` entity and `TatimRepository`, migration `sql/migrations/2026-11-29_tatimet.sql`. Added `TenantService.deleteTenant` (drops a whole tenant schema + its dbo rows). `registerTenant` now generates a unique random `tenant_key`. **API change:** `POST /auth/company/register` now creates a new tenant (no `X-Tenant-ID`, no `tenantKey` in the body) and returns the new `tenantKey`: SQL login in master + schema/user/grants (`db/TenantProvision.sql`) + tables (`db/TenantTemplate.sql`, generated from the SSMS export `sql/export/DBTemplate.sql` by `sql/tools/make_tenant_template.py`). `registerTenant` replaced by `registerCompany`; `deleteTenant` also drops the login. Removed unused `TenantDetailsDTO`, the `tenants` JPA entity and the unused `ProjektiRepository.findProjektiWithDetailsById` (it read `dbo.` tables).
 
 - **v0.1.28** (2026-11-28) — baseline for this document. Latest feature: `GET /prezenca/raporti-mujor` (monthly report) and `pagesa_sot` on attendance.
 - **v0.1.25 – v0.1.27** (2026-11-28) — Requests (`/kerkesat`) feature added and reworked (worker sends to chosen manager); attendance detail fixes.

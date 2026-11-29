@@ -1,13 +1,17 @@
-
 package com.example.moler.service;
 
 import java.security.SecureRandom;
 import java.sql.*;
+import java.text.Normalizer;
 import java.util.*;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import javax.sql.DataSource;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -18,6 +22,8 @@ import com.example.moler.dto.TenantInfo;
 @Service
 public class TenantService {
 
+    private static final Logger log = LoggerFactory.getLogger(TenantService.class);
+
     private static final Pattern SCHEMA_PATTERN =
             Pattern.compile("^[a-z][a-z0-9_]{0,49}$");
 
@@ -27,58 +33,83 @@ public class TenantService {
     private static final Pattern GO_LINE =
             Pattern.compile("(?im)^[ \\t]*GO[ \\t]*\\r?$");
 
+    // ;database=x or ;databaseName=x in a JDBC SQL Server URL
+    private static final Pattern URL_DATABASE =
+            Pattern.compile("(?i)(;\\s*(?:database|databaseName)\\s*=)[^;]*");
+
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final JdbcTemplate jdbcTemplate;
+    private final String datasourceUrl;
+    private final String datasourceUsername;
+    private final String datasourcePassword;
 
-    public TenantService(JdbcTemplate jdbcTemplate) {
+    public TenantService(
+            JdbcTemplate jdbcTemplate,
+            @Value("${spring.datasource.url}") String datasourceUrl,
+            @Value("${spring.datasource.username:}") String datasourceUsername,
+            @Value("${spring.datasource.password:}") String datasourcePassword) {
+
         this.jdbcTemplate = jdbcTemplate;
+        this.datasourceUrl = datasourceUrl;
+        this.datasourceUsername = datasourceUsername;
+        this.datasourcePassword = datasourcePassword;
     }
 
-    public record RegisteredTenant(
+    public record RegisteredCompany(
             TenantInfo tenant,
-            String dbUser,
-            String dbPassword
+            long companyId,
+            String dbLogin
     ) {}
 
     // --------------------------------------------------
-    // REGISTER TENANT
+    // REGISTER COMPANY (= new tenant)
     // --------------------------------------------------
 
-    // tenant_key is generated here, never supplied by the caller
-    public RegisteredTenant registerTenant(
-            String name,
-            String schemaName,
-            String domain) {
+    /**
+     * Creates a whole new tenant for a company:
+     *   1. server login <schema>_user in master (Azure SQL only allows
+     *      CREATE LOGIN there, outside a transaction),
+     *   2. in one transaction on the app database: schema, database user for
+     *      that login, permissions (db/TenantProvision.sql), all tenant tables
+     *      and triggers (db/TenantTemplate.sql), the dbo.tenants row and the
+     *      dbo.companyauth row.
+     * If step 2 fails it is rolled back and the login is dropped again.
+     *
+     * tenant_key and schema name are generated here. The login password is
+     * random and not stored or returned: the app never logs in as this login
+     * (it uses EXECUTE AS USER); a DBA can reset it with ALTER LOGIN.
+     *
+     * @param passwordHash BCrypt hash of the company account password
+     */
+    public RegisteredCompany registerCompany(
+            String companyName,
+            String companyUsername,
+            String passwordHash) {
 
-        validate(name, schemaName);
+        if (companyName == null || companyName.isBlank()) {
+            throw new IllegalArgumentException("Company name is required");
+        }
 
+        String name = companyName.trim();
         String tenantKey = generateTenantKey();
+        String schemaName = generateSchemaName(name);
+        String dbLogin = schemaName + "_user";
 
-        checkNotTaken(tenantKey, schemaName, domain);
-
-        String dbUser = schemaName + "_user";
-        String password = generatePassword();
+        validateSchema(schemaName);
+        checkNotTaken(tenantKey, schemaName, null);
 
         List<String> batches = new ArrayList<>();
-
-        batches.addAll(loadBatches(
-                "db/TenantProvision.sql",
-                schemaName,
-                password
-        ));
-
-        batches.addAll(loadBatches(
-                "db/TenantTemplate.sql",
-                schemaName,
-                password
-        ));
+        batches.addAll(loadBatches("db/TenantProvision.sql", schemaName));
+        batches.addAll(loadBatches("db/TenantTemplate.sql", schemaName));
 
         DataSource dataSource = jdbcTemplate.getDataSource();
 
         if (dataSource == null) {
             throw new IllegalStateException("DataSource is unavailable");
         }
+
+        createLogin(dbLogin, generatePassword());
 
         try (Connection con = dataSource.getConnection()) {
 
@@ -93,48 +124,48 @@ public class TenantService {
                     }
                 }
 
-                long id = insertTenantRow(
-                        con,
-                        name,
-                        tenantKey,
-                        schemaName,
-                        domain
+                long tenantId = insertTenantRow(con, name, tenantKey, schemaName, null);
+
+                long companyId = insertCompanyRow(
+                        con, tenantId, name, companyUsername, passwordHash
                 );
 
                 con.commit();
 
-                return new RegisteredTenant(
-                      new TenantInfo(
-        id,
-        tenantKey,
-        schemaName,
-        name,
-        true,
-        domain,
-        false, // a new tenant has no company account yet: tax flags off
-        false
-),
-                        dbUser,
-                        password
+                return new RegisteredCompany(
+                        new TenantInfo(
+                                tenantId,
+                                tenantKey,
+                                schemaName,
+                                name,
+                                true,
+                                null,
+                                false, // tax flags start off
+                                false
+                        ),
+                        companyId,
+                        dbLogin
                 );
 
             } catch (SQLException | RuntimeException e) {
 
                 con.rollback();
-
-                throw new IllegalStateException(
-                        "Failed to register tenant: " + e.getMessage(),
-                        e
-                );
+                throw e;
 
             } finally {
                 con.setAutoCommit(previousAutoCommit);
             }
 
-        } catch (SQLException e) {
+        } catch (SQLException | RuntimeException e) {
+
+            dropLoginQuietly(dbLogin);
+
+            if (e instanceof IllegalArgumentException iae) {
+                throw iae;
+            }
 
             throw new IllegalStateException(
-                    "Database error while registering tenant",
+                    "Failed to register company: " + e.getMessage(),
                     e
             );
         }
@@ -144,15 +175,7 @@ public class TenantService {
     // VALIDATION
     // --------------------------------------------------
 
-    private void validate(
-            String name,
-            String schemaName) {
-
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException(
-                    "Tenant name is required"
-            );
-        }
+    private void validateSchema(String schemaName) {
 
         if (schemaName == null ||
                 !SCHEMA_PATTERN.matcher(schemaName).matches()) {
@@ -201,36 +224,111 @@ public class TenantService {
             );
         }
 
-        Integer schemaExists = jdbcTemplate.queryForObject(
-                """
-                SELECT COUNT(*)
-                FROM sys.schemas
-                WHERE name = ?
-                """,
-                Integer.class,
-                schemaName
-        );
-
-        if (schemaExists != null && schemaExists > 0) {
+        if (schemaTaken(schemaName)) {
             throw new IllegalArgumentException(
-                    "Schema already exists"
+                    "Schema or database user already exists"
             );
         }
+    }
 
-        Integer userExists = jdbcTemplate.queryForObject(
+    // schema, database user or server login with this name already exists
+    private boolean schemaTaken(String schemaName) {
+
+        Integer count = jdbcTemplate.queryForObject(
                 """
-                SELECT COUNT(*)
-                FROM sys.database_principals
-                WHERE name = ?
+                SELECT (SELECT COUNT(*) FROM sys.schemas WHERE name = ?)
+                     + (SELECT COUNT(*) FROM sys.database_principals WHERE name = ?)
                 """,
                 Integer.class,
+                schemaName,
                 schemaName + "_user"
         );
 
-        if (userExists != null && userExists > 0) {
-            throw new IllegalArgumentException(
-                    "Database user already exists"
+        return (count != null && count > 0) || loginExists(schemaName + "_user");
+    }
+
+    // --------------------------------------------------
+    // SERVER LOGIN (master database)
+    // --------------------------------------------------
+
+    /**
+     * Connection to the master database of the same server, with the app's
+     * own credentials. On Azure SQL that login must be the server admin or a
+     * member of the loginmanager role in master.
+     */
+    private Connection openMaster() throws SQLException {
+
+        Matcher m = URL_DATABASE.matcher(datasourceUrl);
+
+        String masterUrl = m.find()
+                ? m.replaceAll("$1master")
+                : datasourceUrl + (datasourceUrl.endsWith(";") ? "" : ";") + "databaseName=master";
+
+        Properties props = new Properties();
+
+        if (datasourceUsername != null && !datasourceUsername.isBlank()) {
+            props.setProperty("user", datasourceUsername);
+        }
+
+        if (datasourcePassword != null && !datasourcePassword.isBlank()) {
+            props.setProperty("password", datasourcePassword);
+        }
+
+        return DriverManager.getConnection(masterUrl, props);
+    }
+
+    private boolean loginExists(String login) {
+
+        try (Connection con = openMaster();
+             PreparedStatement ps = con.prepareStatement(
+                     "SELECT COUNT(*) FROM sys.sql_logins WHERE name = ?")) {
+
+            ps.setString(1, login);
+
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getInt(1) > 0;
+            }
+
+        } catch (SQLException e) {
+            throw new IllegalStateException(
+                    "Cannot reach the master database: " + e.getMessage(), e
             );
+        }
+    }
+
+    // Name comes from validateSchema, password from generatePassword (no quotes)
+    private void createLogin(String login, String password) {
+
+        try (Connection con = openMaster();
+             Statement statement = con.createStatement()) {
+
+            statement.execute(
+                    "CREATE LOGIN " + quoteName(login)
+                            + " WITH PASSWORD = '" + password + "'"
+            );
+
+        } catch (SQLException e) {
+            throw new IllegalStateException(
+                    "Failed to create database login: " + e.getMessage(), e
+            );
+        }
+    }
+
+    private boolean dropLoginQuietly(String login) {
+
+        try (Connection con = openMaster();
+             Statement statement = con.createStatement()) {
+
+            statement.execute(
+                    "IF EXISTS (SELECT 1 FROM sys.sql_logins WHERE name = N'"
+                            + login.replace("'", "''") + "') DROP LOGIN " + quoteName(login)
+            );
+
+            return true;
+
+        } catch (SQLException e) {
+            log.warn("Could not drop login {}: {}", login, e.getMessage());
+            return false;
         }
     }
 
@@ -247,6 +345,19 @@ public class TenantService {
 
     private static final int TENANT_KEY_ATTEMPTS = 5;
 
+    private static String randomChars(int length) {
+
+        StringBuilder sb = new StringBuilder();
+
+        for (int i = 0; i < length; i++) {
+            sb.append(TENANT_KEY_ALPHABET.charAt(
+                    RANDOM.nextInt(TENANT_KEY_ALPHABET.length())
+            ));
+        }
+
+        return sb.toString();
+    }
+
     /**
      * Random tenant key not used by any tenant yet. The UNIQUE constraint on
      * dbo.tenants.tenant_key still guards against a concurrent insert.
@@ -255,22 +366,16 @@ public class TenantService {
 
         for (int attempt = 0; attempt < TENANT_KEY_ATTEMPTS; attempt++) {
 
-            StringBuilder key = new StringBuilder("t");
-
-            for (int i = 0; i < TENANT_KEY_RANDOM_LENGTH; i++) {
-                key.append(TENANT_KEY_ALPHABET.charAt(
-                        RANDOM.nextInt(TENANT_KEY_ALPHABET.length())
-                ));
-            }
+            String key = "t" + randomChars(TENANT_KEY_RANDOM_LENGTH);
 
             Integer count = jdbcTemplate.queryForObject(
                     "SELECT COUNT(*) FROM dbo.tenants WHERE tenant_key = ?",
                     Integer.class,
-                    key.toString()
+                    key
             );
 
             if (count == null || count == 0) {
-                return key.toString();
+                return key;
             }
         }
 
@@ -278,7 +383,50 @@ public class TenantService {
     }
 
     // --------------------------------------------------
-    // INSERT CENTRAL TENANT RECORD
+    // GENERATE SCHEMA NAME
+    // --------------------------------------------------
+
+    /**
+     * Readable, unique schema name from the company name:
+     * "Moleri Ëndrit Sh.p.k." -> "moleri_endrit_sh_p_k_x7q2".
+     */
+    private String generateSchemaName(String companyName) {
+
+        String slug = Normalizer.normalize(companyName, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-z0-9]+", "_")
+                .replaceAll("^_+|_+$", "");
+
+        if (slug.length() > 30) {
+            slug = slug.substring(0, 30).replaceAll("_+$", "");
+        }
+
+        if (slug.isEmpty() || !Character.isLetter(slug.charAt(0))
+                || slug.startsWith("db_") || RESERVED_SCHEMAS.contains(slug)) {
+            slug = "c_" + slug;
+        }
+
+        for (int attempt = 0; attempt < TENANT_KEY_ATTEMPTS; attempt++) {
+
+            String candidate = slug.replaceAll("_+$", "") + "_" + randomChars(4);
+
+            Integer inTenants = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM dbo.tenants WHERE schema_name = ?",
+                    Integer.class,
+                    candidate
+            );
+
+            if ((inTenants == null || inTenants == 0) && !schemaTaken(candidate)) {
+                return candidate;
+            }
+        }
+
+        throw new IllegalStateException("Could not generate a unique schema name");
+    }
+
+    // --------------------------------------------------
+    // INSERT CENTRAL RECORDS
     // --------------------------------------------------
 
     private long insertTenantRow(
@@ -309,14 +457,41 @@ public class TenantService {
         }
     }
 
+    private long insertCompanyRow(
+            Connection con,
+            long tenantId,
+            String companyName,
+            String username,
+            String passwordHash) throws SQLException {
+
+        String sql = """
+                INSERT INTO dbo.companyauth
+                    (TenantId, company_name, Username, Password)
+                OUTPUT INSERTED.Id
+                VALUES (?, ?, ?, ?)
+                """;
+
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+
+            ps.setLong(1, tenantId);
+            ps.setString(2, companyName);
+            ps.setString(3, username);
+            ps.setString(4, passwordHash);
+
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getLong(1);
+            }
+        }
+    }
+
     // --------------------------------------------------
     // LOAD SQL SCRIPTS
     // --------------------------------------------------
 
     private List<String> loadBatches(
             String location,
-            String schemaName,
-            String password) {
+            String schemaName) {
 
         String script;
 
@@ -338,9 +513,8 @@ public class TenantService {
             );
         }
 
-        script = script.replace("\uFEFF", "")
-                .replace("{{SCHEMA}}", schemaName)
-                .replace("{{PASSWORD}}", password);
+        script = script.replace("﻿", "")
+                .replace("{{SCHEMA}}", schemaName);
 
         List<String> batches = new ArrayList<>();
 
@@ -442,7 +616,8 @@ public TenantInfo findByKey(String tenantKey) {
     public record DeletedTenant(
             String tenantKey,
             String schemaName,
-            int droppedObjects
+            int droppedObjects,
+            boolean loginDropped
     ) {}
 
     /**
@@ -454,8 +629,11 @@ public TenantInfo findByKey(String tenantKey) {
      * must repeat the schema name as confirmation. Everything runs in one
      * transaction: if any step fails, nothing is deleted.
      *
-     * Not exposed by any endpoint. A server login with the same name (if the
-     * provisioning script created one) is not removed.
+     * After the commit the server login <schema>_user is dropped from master.
+     * If that fails the tenant is still gone; loginDropped is then false and
+     * the login must be dropped by hand.
+     *
+     * Not exposed by any endpoint.
      */
     public DeletedTenant deleteTenant(
             String tenantKey,
@@ -503,7 +681,7 @@ public TenantInfo findByKey(String tenantKey) {
             throw new IllegalStateException("DataSource is unavailable");
         }
 
-        // Plain connection (not EXECUTE AS a tenant user), like registerTenant
+        // Plain connection (not EXECUTE AS a tenant user), like registerCompany
         try (Connection con = dataSource.getConnection()) {
 
             boolean previousAutoCommit = con.getAutoCommit();
@@ -556,7 +734,8 @@ public TenantInfo findByKey(String tenantKey) {
                 return new DeletedTenant(
                         tenantKey.trim(),
                         schemaName,
-                        statements.size()
+                        statements.size(),
+                        dropLoginQuietly(schemaName + "_user")
                 );
 
             } catch (SQLException | RuntimeException e) {
