@@ -1,0 +1,247 @@
+# Moler REST API — project guide
+
+Read this file first. It describes the whole project so you don't have to scan every source file.
+Open a specific file only when you need its exact code.
+
+---
+
+## ⚠️ STANDING INSTRUCTION FOR CLAUDE — keep this file up to date
+
+**Every time the user asks you to push to GitHub (or to commit for a push), first update this file.**
+
+1. Look at what changed since the last push: `git diff origin/main` (plus the uncommitted working tree) and `git log origin/main..HEAD`.
+2. Update every section below that the changes affect: endpoints, security rules, entities/tables, status codes, business rules, config/env vars, known issues.
+3. Add an entry at the top of the **Changelog** at the bottom (version, date, short bullets).
+4. Commit the `CLAUDE.md` changes **in the same commit / push** as the code changes, not in a separate one afterwards.
+5. If nothing in the docs needs to change, still add the Changelog line.
+
+Keep this file accurate and short: describe behavior and rules, not line-by-line code.
+
+---
+
+## 1. What it is
+
+Backend for **Moler**, a multi-tenant app for painting / renovation companies (Albanian: *moler* = painter).
+Managers (**menaxheri**) run projects (**projekti**) for clients (**klienti**); workers (**puntori**) log daily
+attendance (**prezenca**) on projects, send requests (**kerkesat**) to managers, and receive notifications
+(**njoftimet**) and Expo push notifications. The client app is a mobile app (Expo / React Native).
+
+Code, DB columns and API fields are in **Albanian**. Glossary:
+
+| Albanian | English | Albanian | English |
+|---|---|---|---|
+| menaxheri / menaxher | manager | puntori / puntor | worker |
+| projekti / projektet | project(s) | klienti | client |
+| prezenca | attendance | kerkesa / kerkesat | request(s) |
+| njoftim / njoftimet | notification(s) | materiali | material |
+| emri / mbiemri | first / last name | numri_telefonit | phone number |
+| statusi | status | pozita | position |
+| rroga_ditore | daily wage | pagesa | payment |
+| dita | day | lloji_orarit | shift type |
+| aprovo / refuzo | approve / decline | anulo / fshi | cancel / delete |
+| perditeso | update | krijo / apliko | create / apply |
+| data_krijimit | created at | pershkrimi | description |
+| marresi / marresit | recipient(s) | titulli / mesazhi | title / message |
+
+## 2. Stack, build, deploy
+
+- **Java 25**, **Spring Boot 4.2.0** (webmvc, data-jpa, security, validation, actuator, websocket), Lombok, **JJWT 0.11.5**.
+- **SQL Server** (`mssql-jdbc`). `spring.jpa.hibernate.ddl-auto=none`: the schema is managed by hand in the DB, **not** by Hibernate. Triggers and defaults in the DB set several columns (see §6).
+- Build: `./mvnw clean package` (Windows: `mvnw.cmd`). Run: `./mvnw spring-boot:run` (port 8080).
+- Tests: only `MolerApplicationTests` (context load). CI builds with `-DskipTests`.
+- **CI/CD**: `.github/workflows/main_moleri.yml` — every push to `main` builds the JAR and **deploys to Azure Web App `moleri` (Production)**. Pushing to main = deploying to production.
+- Commit / version convention: commit messages are just the version, e.g. `v0.1.28` (increment the last number).
+
+### Config / environment variables (`src/main/resources/application.properties`)
+
+| Variable | Purpose |
+|---|---|
+| `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` | SQL Server connection |
+| `SECRET_KEY` | HMAC key for JWT signing (HS256) — set in application.properties; don't print or commit new secrets |
+| `EXPO_ACCESS_TOKEN` (optional) | Only needed if Expo "Enhanced push security" is on |
+
+## 3. Package layout (`src/main/java/com/example/moler/`)
+
+| Package | Contents |
+|---|---|
+| `authentication/` | `TenantFilter` (resolves tenant), `JwtAuthFilter` (validates JWT, sets Spring Security auth), `JwtUtil` (create/parse tokens) |
+| `configuration/` | `SecurityConfig` (URL rules, auth managers, BCrypt), multi-tenancy (`TenantContext`, `TenantIdentifierResolver`, `SchemaMultiTenantConnectionProvider`, `HibernateTenantConfig`), `AsyncConfig` (@EnableAsync) |
+| `controller/` | REST controllers (see §5) |
+| `service/` | Business logic. Big ones: `ProjektiService`, `PrezencaService`, `KerkesaService`, `NotificationService`, `TenantService` |
+| `repository/` | Spring Data JPA repositories (derived queries + some `@Query`/`@EntityGraph`) |
+| `model/` | JPA entities (several class names are lowercase, e.g. `puntori`, `menaxheri`, `projekti`) |
+| `dto/` | Java `record` request/response types, grouped by feature folder |
+| `exception/` | `GlobalExceptionHandler`, `ResourceNotFoundException` |
+
+Style used across the code: controllers often read the user id/role directly from the `Authorization` header via `JwtUtil` (not from `SecurityContext`); services throw `IllegalArgumentException` (→400), `ResourceNotFoundException` (→404), `AccessDeniedException` (→403). Error messages to users are in Albanian. Responses for errors look like `{"status": 400, "message": "..."}` or `{"message": "..."}`.
+
+## 4. Multi-tenancy and authentication (most important part)
+
+### Tenant resolution — every request
+- Each company (tenant) has its **own SQL Server schema**. Central table: `dbo.tenants` (`id, tenant_key, schema_name, name, is_active, domain, created_at`).
+- `TenantFilter` reads header **`X-Tenant-ID`** (= `tenant_key`); if absent, uses the host of the `Origin` header and looks up `tenants.domain`. Missing/unknown → 400, inactive → 403.
+  Skipped for `/actuator/**`, `/auth/company/enrollment/verify`, and `OPTIONS`.
+- It stores schema name, tenant id and key in `TenantContext` (ThreadLocal), cleared after the request.
+- Hibernate is schema-multi-tenant: `TenantIdentifierResolver` returns the schema (default `dbo`), and `SchemaMultiTenantConnectionProvider` runs `EXECUTE AS USER = '<schema>_user'` on each connection (and `REVERT` on release). Schema names must match `^[a-z][a-z0-9_]{0,127}$`. So unqualified table names resolve to the tenant's schema.
+- Async/background work (Expo push) must restore the tenant manually (`ExpoPushSender.Tenant.aktual()`).
+
+### Filter order
+`TenantFilter` → `JwtAuthFilter` → Spring Security. Both filters are registered **only** in the security chain (their servlet `FilterRegistrationBean`s are disabled).
+
+### JWT (`JwtUtil`, HS256, `SECRET_KEY`)
+| Token | Claims | Lifetime | Used for |
+|---|---|---|---|
+| Access | `sub`=username, `id`, `role` (`ROLE_MENAXHER`/`ROLE_PUNTOR`), `tenantId`, no `type` | 24 h | `Authorization: Bearer` on API calls |
+| Refresh | same + `type=REFRESH` | 30 days | `POST /auth/refresh` |
+| Company | `id`, `role=ROLE_COMPANY`, `type=COMPANY_ACCESS` | 24 h | `/auth/company/enrollment/code` |
+| Tenant | `tenantKey`, `type=TENANT_ACCESS` | 24 h | generator exists, currently unused |
+
+`JwtAuthFilter`: skips `/auth/company/**` and `/ws**`; `validateToken` accepts only tokens **without** `type`; token `tenantId` must equal the current tenant (else 403 "Tenant mismatch"); loads the user with `MenaxheriDetailsService` or `PuntoriDetailsService` depending on role.
+
+### Company onboarding flow (tables in `dbo`: `companyauth`, `companyauth_codes`)
+1. `POST /auth/company/register` `{tenantKey, company_name, username, password}` — one company account per tenant.
+2. `POST /auth/company/login` → `{companyToken}`.
+3. `POST /auth/company/enrollment/code` (Bearer companyToken) → 6-digit code, BCrypt-hashed in DB, valid 5 min. **Dev behavior: the code is returned in the response.**
+4. `POST /auth/company/enrollment/verify` `{username, code}` (no tenant header needed) → `{tenantKey, companyName}`. The app then sends `X-Tenant-ID: tenantKey` on all requests.
+
+### User login
+- Manager: `POST /auth/menaxheri/login` `{username, password}` → `{accessToken, refreshToken}`.
+- Worker: `POST /puntori/login` → `{accessToken, refreshToken}` + `PuntoriRefreshToken` cookie. Worker must have `statusi = "a"`.
+- Refresh: `POST /auth/refresh` `{refreshToken}` → new pair (checks user exists, worker active, tenant matches).
+- Passwords: BCrypt. Min length 8 (where checked).
+
+## 5. API endpoints
+
+Access rules come from `SecurityConfig` **plus** extra role checks inside controllers. M = manager, P = worker.
+
+### Auth — `AuthController` `/auth/**` (public)
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/auth/refresh` | see §4 |
+| POST | `/auth/menaxheri/login` | |
+| POST | `/auth/menaxheri/logout` | only clears a `refreshToken` cookie (204) |
+| POST | `/auth/company/register`, `/login`, `/enrollment/code`, `/enrollment/verify` | see §4 |
+
+### Manager — `MenaxheriController` `/menaxheri`
+| Method | Path | Access | Notes |
+|---|---|---|---|
+| POST | `/menaxheri/register` | public | **only works when tenant key is `moler_test`** |
+| GET | `/menaxheri/data` | M | own profile |
+| PUT | `/menaxheri/update` | M (SecurityConfig + controller role check) | partial update of own profile |
+| GET | `/menaxheri/dashboard` | M | `MenaxheriDashboardResponse` |
+| GET | `/menaxheri/puntori` | M | all workers |
+| POST | `/menaxheri/puntori/register` | M | create worker (pozita `p`/`nm`/`m`, rrogaDitore ≥ 0, statusi defaults `a`) |
+| PUT | `/menaxheri/puntori/{id}` | M | partial update incl. `statusi` `a`/`ja` |
+| DELETE | `/menaxheri/puntori/{id}` | M | |
+
+### Worker — `PuntoriController` `/puntori` (role P, except login)
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/puntori/login` | public |
+| GET | `/puntori/dashboard` | `PuntoriDashboardResponse` |
+| GET / PUT | `/puntori/data` | own profile; PUT may change only phone, username, password |
+
+### Clients — `KlientiController` `/klienti` (M)
+`POST /klienti`, `GET /klienti`, `GET /klienti/{id}`, `GET /klienti/{id}/projektet`, `PUT /klienti/{id}`, `DELETE /klienti/{id}` (fails if client has projects).
+Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, lokacioni, numri_i_telefonit)` — checked in service and mapped in `GlobalExceptionHandler`.
+
+### Projects — `ProjektiController` `/projekti` (M)
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/projekti/create` | creator manager always assigned; client required; optional managers, workers, materials; defaults `statusi=e`, `statusi_projektit=a`, `prioriteti=s`, `ambienti=m` |
+| GET | `/projekti` | all projects |
+| GET | `/projekti/{id}` | details |
+| GET | `/projekti/form-data` | all managers, workers, materials, clients for the create form |
+| PUT | `/projekti/{id}` | partial update; client cannot be changed; managers/workers/materials lists replace the whole set when sent; material price is locked at assignment time |
+
+### Attendance — `PrezencaController` `/prezenca`
+| Method | Path | Access | Notes |
+|---|---|---|---|
+| POST | `/prezenca/apliko` | P | `{llojiOrarit: "f"/"h", idProjektet: [...]}` — once per day (UQ `id_puntorit, dita`); notifies the projects' managers |
+| GET | `/prezenca/form-data` | P | projects for the form, today's status, last day's projects |
+| DELETE | `/prezenca` | P or M | P: deletes own **today's** attendance if still `nv`. M: body `{idPrezencave}`, any status, only on own projects |
+| GET | `/prezenca/puntori/{idPuntorit}` | P (self only) or M (only own projects) | statuses `nv` + `v` |
+| GET | `/prezenca` | M | all attendance on manager's projects |
+| GET | `/prezenca/nv` | M | unverified on manager's projects |
+| GET | `/prezenca/raporti-mujor` | M | current-month report for all workers: verified days (half = 0.5) and sum of `pagesa_sot` |
+| PATCH | `/prezenca/v` | M | verify `{idPrezencave}` (must be `nv`, on manager's projects) |
+| PATCH | `/prezenca/c` | M | cancel `{idPrezencave, arsyejaAnulimit}` (must be `nv`) |
+| PATCH | `/prezenca/{id}` | M | edit `statusi`, `llojiOrarit`, `idProjektet`, reason; notifies worker |
+
+### Requests — `KerkesaController` `/kerkesat` (P and M)
+| Method | Path | Access | Notes |
+|---|---|---|---|
+| POST | `/kerkesat` | P | `{idMenaxherit, titulli, pershkrimi?}` → sent to that manager (notified) |
+| GET | `/kerkesat/menaxheret` | P | managers to choose from |
+| GET | `/kerkesat?statusi=w` | P/M | P: own; M: sent to them |
+| GET | `/kerkesat/{id}` | P/M | someone else's request → 404 (not 403) |
+| PUT | `/kerkesat/{id}` | P | own, only while `w`; may change manager |
+| DELETE | `/kerkesat/{id}` | P | own, only while `w` |
+| PATCH | `/kerkesat/{id}/aprovo` | M | optional `{pershkrimi}`; notifies worker |
+| PATCH | `/kerkesat/{id}/refuzo` | M | optional `{pershkrimi}`; notifies worker |
+
+### Notifications
+- `NjoftimController` `/njoftimet` (P/M, always own only): `GET ?page=0&size=20`, `GET /te-palexuara/numri` (unread count), `PATCH /{id}/lexuar`, `PATCH /lexuar` (all), `DELETE /{id}`, `DELETE` (all).
+- `NotificationController` `POST /notifications/send` (M): `{marresit: [{roli: "puntor"|"menaxher", id}], titulli, mesazhi}` → 202, push sent in background.
+- `PushTokenController` `/push-token` (P/M): `POST {token, platform: "a"|"i"}` after login/app start (moves token to current user if it existed); `DELETE {token}` on logout.
+
+## 6. Data model (tenant schema unless noted)
+
+| Entity (class) | Table | Key fields / notes |
+|---|---|---|
+| `tenants` | `dbo.tenants` | central tenant registry |
+| — (JDBC only) | `dbo.companyauth`, `dbo.companyauth_codes` | company accounts and enrollment codes |
+| `menaxheri` | `menaxheri` | emri, mbiemri, numri_telefonit (unique), email, username (unique), password |
+| `puntori` | `puntori` | + pozita, rroga_ditore, statusi, data_e_deaktivizimit (DB-managed) |
+| `klienti` | `klienti` | emri, mbiemri, numri_i_telefonit, lokacioni |
+| `projekti` | `projekti` | emri, lokacioni, kerkesa, statusi, prioriteti, statusi_projektit, ambienti, planned dates, FK id_klientit |
+| `projektidetajet` | `projekti_detajet` | 1:1 with project: m2, pagesa, pershkrimi, dita_fillimit / dita_perfundimit / dita_anulimit, pershkrimi_anulimit |
+| `ProjektiPrezencaMenaxheret` | (join) | project ↔ manager assignment |
+| `ProjektiPrezencaPuntoret` | (join) | project ↔ worker assignment |
+| `materiali` | `materiali` | emri, cmimi, kategoria |
+| `ProjektiMateriali` | `projekti_materiali` | sasia, cmimi_ne_momentin_e_perdorimit (locked price) |
+| `prezencapuntoreve` | `Prezenca_Puntoreve` | one row per worker per day: dita, lloji_orarit, statusi (char(2), trimmed), arsyeja_anulimit, data_anulimit, **pagesa_sot (computed by DB, read-only)** |
+| `PrezencaPuntoreveDetajet` | `prezenca_puntoreve_detajet` | projects worked that day (cascade with attendance; project may be null) |
+| `Kerkesa` | `kerkesat` | puntori (not updatable), menaxheri, titulli, pershkrimi, statusi, pershkrimi_aprovimit, pershkrimi_anulimit; **decision dates set by DB trigger** |
+| `Njoftim` | `njoftimet` | exactly one of id_puntorit / id_menaxherit; tipi, titulli (≤100), mesazhi (≤500), data_json, eshte_lexuar, data_leximit |
+| `PushToken` | `push_tokens` | expo_token (unique), platform, owner = one worker or one manager |
+
+Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) are filled by the DB — never set them from Java. Schema changes must be done in SQL Server by hand (and in every tenant schema).
+
+### Status / code values
+| Field | Values |
+|---|---|
+| `projekti.statusi` | `w` waiting, `e` in progress (default), `cm` completed, `c` cancelled. Changing status stamps `dita_fillimit` (e) / `dita_perfundimit` (cm) / `dita_anulimit` (c) and clears the others |
+| `projekti.prioriteti` default `s`; `ambienti` default `m`; `statusi_projektit` default `a` | other values not validated in Java |
+| `puntori.pozita` | `p`, `nm`, `m` |
+| `puntori.statusi` | `a` active, `ja` inactive (inactive cannot log in / refresh) |
+| `prezenca.statusi` | `nv` not verified, `v` verified, `c` cancelled |
+| `prezenca.lloji_orarit` | `f` full day (1 day, full wage), `h` half day (0.5 day, half wage) |
+| `kerkesa.statusi` | `w` waiting, `a` approved, `d` declined |
+| `push_tokens.platform` | `a` android, `i` ios |
+| `njoftim.tipi` | `prezenca_e_re`, `prezenca_verifikuar`, `prezenca_anuluar`, `prezenca_fshire`, `kerkesa_e_re`, `kerkesa_e_aprovuar`, `kerkesa_e_refuzuar`; `null` = manual message |
+
+## 7. Cross-cutting behavior
+
+- **Notifications** (`NotificationService`): saves one `njoftimet` row per recipient, then pushes to all their devices via `ExpoPushSender` (`@Async`, batches of 100 to `https://exp.host/--/api/v2/push/send`, deletes tokens reported `DeviceNotRegistered`). When called inside a transaction, it runs **after commit** in its own transaction, so a notification failure never rolls back the business action.
+- **Dashboards** (`DashboardService`): manager — active workers, `nv` attendance on own projects, active projects (`e`+`w`), sum of `pagesa` of projects completed this month, client count, waiting requests. Worker — verified days this month, earned pay this month, own waiting requests.
+- **Errors** (`GlobalExceptionHandler`): SQL Server codes 2627/2601 (unique) and 547 (FK/check) are turned into 400 with Albanian messages.
+- Services flush early (`saveAndFlush`) so DB constraint errors (e.g. double taps) surface inside the call and get mapped to 400.
+
+## 8. Known issues / gotchas (verify before relying on them)
+
+- `GET /projekti`, `/projekti/form-data`, `PUT /projekti/{id}` rely only on `SecurityConfig` (no controller checks); `PUT` doesn't verify the manager is assigned to the project.
+- `TenantService.registerTenant` (creates schema + DB user from `db/TenantProvision.sql` / `db/TenantTemplate.sql`) is not called anywhere, and those SQL files are **not in the repo**.
+- The enrollment code is returned in the API response (dev mode); production should send it via email/SMS.
+- `HELP.md` and `.vscode/` are gitignored.
+
+---
+
+## Changelog
+
+Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **Unreleased** — `PUT /menaxheri/update` is now manager-only (added to the MENAXHER matcher and a role check in the controller; previously a worker token could update the manager with the same id). Removed the non-existent `/puntori/refresh` and `/puntori/logout` from the public matchers. Added `CLAUDE.md`.
+
+- **v0.1.28** (2026-11-28) — baseline for this document. Latest feature: `GET /prezenca/raporti-mujor` (monthly report) and `pagesa_sot` on attendance.
+- **v0.1.25 – v0.1.27** (2026-11-28) — Requests (`/kerkesat`) feature added and reworked (worker sends to chosen manager); attendance detail fixes.

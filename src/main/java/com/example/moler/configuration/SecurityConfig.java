@@ -137,14 +137,13 @@ public class SecurityConfig {
         "/auth/**",
 
         // PUNTOR AUTH
-        "/puntori/login",
-        "/puntori/refresh",
-        "/puntori/logout"
+        "/puntori/login"
 ).permitAll()
 
                 // MENAXHER ENDPOINTS
                 .requestMatchers(
                         "/menaxheri/data",
+                        "/menaxheri/update",
                         "/menaxheri/dashboard",
                         "/notifications/**",
                         "/menaxheri/puntori/**",

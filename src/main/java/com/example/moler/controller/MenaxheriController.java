@@ -191,7 +191,19 @@ public ResponseEntity<?> updateMyProfile(
         @RequestHeader("Authorization") String authorization,
         @RequestBody UpdateMenaxheriDTO dto) {
 
+    if (authorization == null || !authorization.startsWith("Bearer ")) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(Map.of("message", "Access token is missing"));
+    }
+
     String token = authorization.substring(7);
+
+    // Only managers can update a manager profile; the ID alone is not enough,
+    // because a worker can have the same ID as a manager
+    if (!"ROLE_MENAXHER".equals(jwtUtil.extractRole(token))) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Map.of("message", "Nevoitet qasja e menaxherit"));
+    }
 
     Long menaxheriId = jwtUtil.extractId(token);
 
