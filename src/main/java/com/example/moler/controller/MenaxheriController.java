@@ -9,6 +9,7 @@ import com.example.moler.model.puntori;
 import com.example.moler.repository.MenaxheriRepository;
 import com.example.moler.repository.PuntoriRepository;
 import com.example.moler.service.DashboardService;
+import com.example.moler.service.TenantService;
 import com.example.moler.dto.MenaxheriDTO.UpdateMenaxheriDTO;
 import com.example.moler.dto.MenaxheriDTO.UpdatePuntoriDTO;
 import com.example.moler.dto.PuntoriDTO.PuntoriResponseDTO;
@@ -35,6 +36,8 @@ public class MenaxheriController {
 
     private final DashboardService dashboardService;
 
+    private final TenantService tenantService;
+
 
     @Autowired
     private BCryptPasswordEncoder passwordEncoder;
@@ -43,12 +46,14 @@ public MenaxheriController(
         MenaxheriRepository menaxheriRepository,
         PuntoriRepository puntoriRepository,
         JwtUtil jwtUtil,
-        DashboardService dashboardService) {
+        DashboardService dashboardService,
+        TenantService tenantService) {
 
     this.menaxheriRepository = menaxheriRepository;
     this.puntoriRepository = puntoriRepository;
     this.jwtUtil = jwtUtil;
     this.dashboardService = dashboardService;
+    this.tenantService = tenantService;
 }
 
 // --------------------------------------------------
@@ -84,15 +89,32 @@ public ResponseEntity<?> getDashboard(
     // REGISTER MENAXHERI
     // --------------------------------------------------
 
+    // Only the company account can add managers: requires
+    // Authorization: Bearer <companyToken> (from /auth/company/login)
+    // whose company owns the tenant in X-Tenant-ID.
     @PostMapping("/register")
     public ResponseEntity<?> registerMenaxheri(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
             @RequestBody RegisterMenaxheri dto) {
 
-        // Only allow registration in moler_test
-        if (!"moler_test".equals(TenantContext.getTenantKey())) {
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "Company token is missing"));
+        }
+
+        String companyToken = authorization.substring(7);
+
+        if (!jwtUtil.validateCompanyToken(companyToken)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "Invalid company token"));
+        }
+
+        if (!tenantService.companyOwnsTenant(
+                jwtUtil.extractId(companyToken),
+                TenantContext.getTenantId())) {
+
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(Map.of("message",
-                            "Registration is only allowed for moler_test"));
+                    .body(Map.of("message", "This company does not own this tenant"));
         }
 
         // Validate required fields

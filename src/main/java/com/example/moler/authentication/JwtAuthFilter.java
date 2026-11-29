@@ -52,7 +52,9 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     // Skip company authentication routes.
     // CompanyAuthController validates COMPANY_ACCESS tokens.
-    if (path.startsWith("/auth/company/")) {
+    // /menaxheri/register is also called with a company token
+    // (MenaxheriController checks it), not a user token.
+    if (path.startsWith("/auth/company/") || path.equals("/menaxheri/register")) {
         filterChain.doFilter(request, response);
         return;
     }

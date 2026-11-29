@@ -886,6 +886,31 @@ public TenantInfo findByKey(String tenantKey) {
     }
 
     // --------------------------------------------------
+    // COMPANY BELONGS TO TENANT
+    // --------------------------------------------------
+
+    /** True when the company account exists and owns this tenant. */
+    public boolean companyOwnsTenant(Long companyId, Long tenantId) {
+
+        if (companyId == null || tenantId == null) {
+            return false;
+        }
+
+        Integer count = jdbcTemplate.queryForObject(
+                """
+                SELECT COUNT(*)
+                FROM dbo.companyauth
+                WHERE Id = ? AND TenantId = ?
+                """,
+                Integer.class,
+                companyId,
+                tenantId
+        );
+
+        return count != null && count > 0;
+    }
+
+    // --------------------------------------------------
     // GET SCHEMA NAME
     // --------------------------------------------------
 
