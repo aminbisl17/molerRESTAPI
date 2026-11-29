@@ -22,6 +22,9 @@ public class JwtUtil {
     private static final long REFRESH_TOKEN_EXPIRATION =
             1000L * 60 * 60 * 24 * 30;
 
+    public static final String ROLE_COMPANY = "ROLE_COMPANY";
+    public static final String TYPE_COMPANY_ACCESS = "COMPANY_ACCESS";
+
     private final SecretKey key;
 
     public JwtUtil(@Value("${SECRET_KEY}") String secret) {
@@ -83,16 +86,18 @@ public class JwtUtil {
     // COMPANY ACCESS TOKEN
     // --------------------------------------------------
 
+    // Company account token: role ROLE_COMPANY, bound to the company's tenant
     public String generateCompanyToken(
             Long id,
             String username,
-            String role
+            Long tenantId
     ) {
         return Jwts.builder()
                 .setSubject(username)
                 .claim("id", id)
-                .claim("role", role)
-                .claim("type", "COMPANY_ACCESS")
+                .claim("role", ROLE_COMPANY)
+                .claim("tenantId", tenantId)
+                .claim("type", TYPE_COMPANY_ACCESS)
                 .setIssuedAt(new Date())
                 .setExpiration(new Date(
                         System.currentTimeMillis()
@@ -199,9 +204,10 @@ public class JwtUtil {
 
     public boolean validateCompanyToken(String token) {
         try {
-            return "COMPANY_ACCESS".equals(
-                    getClaims(token).get("type", String.class)
-            );
+            Claims claims = getClaims(token);
+
+            return TYPE_COMPANY_ACCESS.equals(claims.get("type", String.class))
+                    && ROLE_COMPANY.equals(claims.get("role", String.class));
 
         } catch (Exception e) {
             return false;

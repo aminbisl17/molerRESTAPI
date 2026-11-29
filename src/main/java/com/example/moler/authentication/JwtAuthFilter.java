@@ -1,6 +1,7 @@
 package com.example.moler.authentication;
 
 import com.example.moler.configuration.TenantContext;
+import com.example.moler.service.TenantService;
 
 import io.jsonwebtoken.Claims;
 
@@ -28,17 +29,20 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final UserDetailsService menaxheriDetailsService;
     private final UserDetailsService puntoriDetailsService;
+    private final TenantService tenantService;
 
     public JwtAuthFilter(
             JwtUtil jwtUtil,
             @Qualifier("menaxheriDetailsService")
             UserDetailsService menaxheriDetailsService,
             @Qualifier("puntoriDetailsService")
-            UserDetailsService puntoriDetailsService
+            UserDetailsService puntoriDetailsService,
+            TenantService tenantService
     ) {
         this.jwtUtil = jwtUtil;
         this.menaxheriDetailsService = menaxheriDetailsService;
         this.puntoriDetailsService = puntoriDetailsService;
+        this.tenantService = tenantService;
     }
 
     @Override
@@ -51,10 +55,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         String path = request.getServletPath();
 
     // Skip company authentication routes.
-    // CompanyAuthController validates COMPANY_ACCESS tokens.
-    // /menaxheri/register is also called with a company token
-    // (MenaxheriController checks it), not a user token.
-    if (path.startsWith("/auth/company/") || path.equals("/menaxheri/register")) {
+    // AuthController validates COMPANY_ACCESS tokens there itself.
+    if (path.startsWith("/auth/company/")) {
         filterChain.doFilter(request, response);
         return;
     }
@@ -72,6 +74,43 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             if (header != null && header.startsWith("Bearer ")) {
 
                 String token = header.substring(7);
+
+                // Company account token -> ROLE_COMPANY
+                // (only endpoints with hasRole("COMPANY") accept it)
+                if (jwtUtil.validateCompanyToken(token)) {
+
+                    Long companyId = jwtUtil.extractId(token);
+                    Long tokenTenantId = jwtUtil.extractTenantId(token);
+                    Long currentTenantId = TenantContext.getTenantId();
+
+                    // Token must be for this tenant, and the company must
+                    // still exist and own it
+                    if (tokenTenantId == null
+                            || !tokenTenantId.equals(currentTenantId)
+                            || !tenantService.companyOwnsTenant(companyId, currentTenantId)) {
+
+                        response.sendError(
+                                HttpServletResponse.SC_FORBIDDEN,
+                                "Tenant mismatch"
+                        );
+                        return;
+                    }
+
+                    UsernamePasswordAuthenticationToken authentication =
+                            new UsernamePasswordAuthenticationToken(
+                                    jwtUtil.extractUsername(token),
+                                    null,
+                                    List.of(new SimpleGrantedAuthority(JwtUtil.ROLE_COMPANY))
+                            );
+
+                    authentication.setDetails(companyId);
+
+                    SecurityContextHolder.getContext()
+                            .setAuthentication(authentication);
+
+                    filterChain.doFilter(request, response);
+                    return;
+                }
 
                 // Validate token before extracting claims
                 if (!jwtUtil.validateToken(token)) {

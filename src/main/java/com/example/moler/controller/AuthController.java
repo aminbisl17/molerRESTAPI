@@ -245,6 +245,7 @@ public ResponseEntity<?> logout(HttpServletResponse response) {
         Map<String, Object> account = accounts.get(0);
 
         Long id = ((Number) account.get("Id")).longValue();
+        Long tenantId = ((Number) account.get("TenantId")).longValue();
         String username = (String) account.get("Username");
         String passwordHash = (String) account.get("Password");
 
@@ -256,7 +257,7 @@ public ResponseEntity<?> logout(HttpServletResponse response) {
         String companyToken = jwtUtil.generateCompanyToken(
                 id,
                 username,
-                "ROLE_COMPANY"
+                tenantId
         );
 
         return ResponseEntity.ok(

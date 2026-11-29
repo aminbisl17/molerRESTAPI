@@ -133,12 +133,14 @@ public class SecurityConfig {
 
                 // PUBLIC ENDPOINTS
          .requestMatchers(
-        "/menaxheri/register",
         "/auth/**",
 
         // PUNTOR AUTH
         "/puntori/login"
 ).permitAll()
+
+                // COMPANY ENDPOINTS (company token from /auth/company/login)
+                .requestMatchers(HttpMethod.POST, "/menaxheri/register").hasRole("COMPANY")
 
                 // MENAXHER ENDPOINTS
                 .requestMatchers(

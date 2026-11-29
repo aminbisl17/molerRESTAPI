@@ -94,10 +94,10 @@ Style used across the code: controllers often read the user id/role directly fro
 |---|---|---|---|
 | Access | `sub`=username, `id`, `role` (`ROLE_MENAXHER`/`ROLE_PUNTOR`), `tenantId`, no `type` | 24 h | `Authorization: Bearer` on API calls |
 | Refresh | same + `type=REFRESH` | 30 days | `POST /auth/refresh` |
-| Company | `id`, `role=ROLE_COMPANY`, `type=COMPANY_ACCESS` (no `tenantId`: ownership checked against `dbo.companyauth.TenantId`) | 24 h | `/auth/company/enrollment/code`, `/menaxheri/register` |
+| Company | `sub`=username, `id` (companyauth.Id), `role=ROLE_COMPANY`, `tenantId`, `type=COMPANY_ACCESS` | 24 h | `/auth/company/enrollment/code`, `/menaxheri/register` |
 | Tenant | `tenantKey`, `type=TENANT_ACCESS` | 24 h | generator exists, currently unused |
 
-`JwtAuthFilter`: skips `/auth/company/**`, `/menaxheri/register` (checks a company token itself) and `/ws**`; `validateToken` accepts only tokens **without** `type`; token `tenantId` must equal the current tenant (else 403 "Tenant mismatch"); loads the user with `MenaxheriDetailsService` or `PuntoriDetailsService` depending on role.
+`JwtAuthFilter`: skips `/auth/company/**` (AuthController checks company tokens there itself) and `/ws**`. A **company token** (`validateCompanyToken`: type `COMPANY_ACCESS` + role `ROLE_COMPANY`) is authenticated as `ROLE_COMPANY` (principal = username, details = company id) only if its `tenantId` equals the current tenant **and** `TenantService.companyOwnsTenant` confirms it in `dbo.companyauth` (one DB query per request), else 403. For user tokens `validateToken` accepts only tokens **without** `type`; token `tenantId` must equal the current tenant (else 403 "Tenant mismatch"); loads the user with `MenaxheriDetailsService` or `PuntoriDetailsService` depending on role.
 
 ### Company onboarding flow (tables in `dbo`: `companyauth`, `companyauth_codes`)
 1. `POST /auth/company/register` `{company_name, username, password}`, **no tenant header** → `{tenantKey, companyName, username}` (201). This **creates a whole new tenant** via `TenantService.registerCompany` (see "Tenant provisioning" below); one company account per tenant.
@@ -121,7 +121,7 @@ Style used across the code: controllers often read the user id/role directly fro
 
 ## 5. API endpoints
 
-Access rules come from `SecurityConfig` **plus** extra role checks inside controllers. M = manager, P = worker.
+Access rules come from `SecurityConfig` **plus** extra role checks inside controllers. M = manager, P = worker, C = company account (`ROLE_COMPANY`).
 
 ### Auth — `AuthController` `/auth/**` (public)
 | Method | Path | Notes |
@@ -135,7 +135,7 @@ Access rules come from `SecurityConfig` **plus** extra role checks inside contro
 ### Manager — `MenaxheriController` `/menaxheri`
 | Method | Path | Access | Notes |
 |---|---|---|---|
-| POST | `/menaxheri/register` | **company token** (`Authorization: Bearer <companyToken>`) + `X-Tenant-ID` | the company must own that tenant (`TenantService.companyOwnsTenant`), else 403; skipped by `JwtAuthFilter`. This is how a new tenant gets its first manager |
+| POST | `/menaxheri/register` | **C** (`hasRole("COMPANY")`: company token + `X-Tenant-ID`) | how a new tenant gets its managers; manager/worker tokens → 403 |
 | GET | `/menaxheri/data` | M | own profile |
 | PUT | `/menaxheri/update` | M (SecurityConfig + controller role check) | partial update of own profile |
 | GET | `/menaxheri/dashboard` | M | `MenaxheriDashboardResponse` |
@@ -256,7 +256,7 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
 
-- **Unreleased** — `PUT /menaxheri/update` is now manager-only (added to the MENAXHER matcher and a role check in the controller; previously a worker token could update the manager with the same id). Removed the non-existent `/puntori/refresh` and `/puntori/logout` from the public matchers. Added `CLAUDE.md`. Tax groundwork: `tvsh_enabled` / `payroll_enabled` on `dbo.companyauth` (read into `TenantInfo` / `TenantContext`), new `dbo.tatimet` table with `Tatim` entity and `TatimRepository`, migration `sql/migrations/2026-11-29_tatimet.sql`. Added `TenantService.deleteTenant` (drops a whole tenant schema + its dbo rows). `registerTenant` now generates a unique random `tenant_key`. **API change:** `POST /auth/company/register` now creates a new tenant (no `X-Tenant-ID`, no `tenantKey` in the body) and returns the new `tenantKey`: SQL login in master + schema/user/grants (`db/TenantProvision.sql`) + tables (`db/TenantTemplate.sql`, generated from the SSMS export `sql/export/DBTemplate.sql` by `sql/tools/make_tenant_template.py`). `registerTenant` replaced by `registerCompany`; `deleteTenant` also drops the login. **API change:** `POST /menaxheri/register` now requires a company token whose company owns the tenant (was: open, only for `moler_test`). Removed unused `TenantDetailsDTO`, the `tenants` JPA entity and the unused `ProjektiRepository.findProjektiWithDetailsById` (it read `dbo.` tables).
+- **Unreleased** — `PUT /menaxheri/update` is now manager-only (added to the MENAXHER matcher and a role check in the controller; previously a worker token could update the manager with the same id). Removed the non-existent `/puntori/refresh` and `/puntori/logout` from the public matchers. Added `CLAUDE.md`. Tax groundwork: `tvsh_enabled` / `payroll_enabled` on `dbo.companyauth` (read into `TenantInfo` / `TenantContext`), new `dbo.tatimet` table with `Tatim` entity and `TatimRepository`, migration `sql/migrations/2026-11-29_tatimet.sql`. Added `TenantService.deleteTenant` (drops a whole tenant schema + its dbo rows). `registerTenant` now generates a unique random `tenant_key`. **API change:** `POST /auth/company/register` now creates a new tenant (no `X-Tenant-ID`, no `tenantKey` in the body) and returns the new `tenantKey`: SQL login in master + schema/user/grants (`db/TenantProvision.sql`) + tables (`db/TenantTemplate.sql`, generated from the SSMS export `sql/export/DBTemplate.sql` by `sql/tools/make_tenant_template.py`). `registerTenant` replaced by `registerCompany`; `deleteTenant` also drops the login. **API change:** `POST /menaxheri/register` now requires `ROLE_COMPANY` (was: open, only for `moler_test`): company tokens carry `tenantId`, `JwtAuthFilter` authenticates them as `ROLE_COMPANY` for their own tenant, `SecurityConfig` has `hasRole("COMPANY")`. Company tokens issued before this have no `tenantId`: log in again. Added `JwtAuthFilterCompanyTest`. Removed unused `TenantDetailsDTO`, the `tenants` JPA entity and the unused `ProjektiRepository.findProjektiWithDetailsById` (it read `dbo.` tables).
 
 - **v0.1.28** (2026-11-28) — baseline for this document. Latest feature: `GET /prezenca/raporti-mujor` (monthly report) and `pagesa_sot` on attendance.
 - **v0.1.25 – v0.1.27** (2026-11-28) — Requests (`/kerkesat`) feature added and reworked (worker sends to chosen manager); attendance detail fixes.
