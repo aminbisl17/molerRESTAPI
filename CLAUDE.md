@@ -138,7 +138,7 @@ Access rules come from `SecurityConfig` **plus** extra role checks inside contro
 | POST | `/menaxheri/register` | **C** (`hasRole("COMPANY")`: company token + `X-Tenant-ID`) | how a new tenant gets its managers; manager/worker tokens → 403 |
 | GET | `/menaxheri/data` | M | own profile |
 | PUT | `/menaxheri/update` | M (SecurityConfig + controller role check) | partial update of own profile |
-| GET | `/menaxheri/dashboard` | M | `MenaxheriDashboardResponse` |
+| GET | `/menaxheri/dashboard` | M | `MenaxheriDashboardResponse` (+ `pasqyraTvsh`: VAT on `pasqyra`) |
 | GET | `/menaxheri/puntori` | M | all workers |
 | POST | `/menaxheri/puntori/register` | M | create worker (pozita `p`/`nm`/`m`, rrogaDitore ≥ 0, statusi defaults `a`) |
 | PUT | `/menaxheri/puntori/{id}` | M | partial update incl. `statusi` `a`/`ja` |
@@ -160,7 +160,7 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 |---|---|---|
 | POST | `/projekti/create` | creator manager always assigned; client required; optional managers, workers, materials; defaults `statusi=e`, `statusi_projektit=a`, `prioriteti=s`, `ambienti=m` |
 | GET | `/projekti` | all projects |
-| GET | `/projekti/{id}` | details |
+| GET | `/projekti/{id}` | details; `detajet.tvsh` = VAT on `pagesa` (rate on completion date, else today; VAT off → 0) |
 | GET | `/projekti/form-data` | all managers, workers, materials, clients for the create form |
 | PUT | `/projekti/{id}` | partial update; client cannot be changed; managers/workers/materials lists replace the whole set when sent; material price is locked at assignment time |
 
@@ -173,7 +173,7 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 | GET | `/prezenca/puntori/{idPuntorit}` | P (self only) or M (only own projects) | statuses `nv` + `v` |
 | GET | `/prezenca` | M | all attendance on manager's projects |
 | GET | `/prezenca/nv` | M | unverified on manager's projects |
-| GET | `/prezenca/raporti-mujor` | M | current-month report for all workers: verified days (half = 0.5) and sum of `pagesa_sot` |
+| GET | `/prezenca/raporti-mujor` | M | current-month report for all workers: verified days (half = 0.5), sum of `pagesa_sot` (gross) and `paga` (pension/TAP/net/employer cost via `TatimService`; no deductions when payroll is off) |
 | PATCH | `/prezenca/v` | M | verify `{idPrezencave}` (must be `nv`, on manager's projects) |
 | PATCH | `/prezenca/c` | M | cancel `{idPrezencave, arsyejaAnulimit}` (must be `nv`) |
 | PATCH | `/prezenca/{id}` | M | edit `statusi`, `llojiOrarit`, `idProjektet`, reason; notifies worker |
@@ -219,7 +219,7 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 
 Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) are filled by the DB — never set them from Java. Schema changes must be done in SQL Server by hand (and in every tenant schema). Migration scripts are kept in `sql/migrations/` (named `YYYY-MM-DD_<name>.sql`, re-runnable, not run automatically).
 
-**Tax design (in progress):** rates live in `dbo.tatimet`; calculations will be done in Spring Boot (`BigDecimal`), and the calculated amounts saved on the record (VAT columns on `projekti_detajet`, monthly pay in a future `pagat_mujore` table). Payroll order: employee pension from gross → TAP on (gross − employee pension) by brackets → net; employer pension is an extra cost. Not implemented yet: the calculation service and the VAT/pay columns.
+**Tax design (in progress):** rates live in `dbo.tatimet`; calculations will be done in Spring Boot (`BigDecimal`), and the calculated amounts saved on the record (VAT columns on `projekti_detajet`, monthly pay in a future `pagat_mujore` table). Payroll order: employee pension from gross → TAP on (gross − employee pension) by progressive brackets (`kufiri_poshtem < x <= kufiri_siperm`) → net; employer pension is an extra cost. `TatimService` does it: `kalkulatorIPages(date)` returns a `PagaKalkulator` (rates read once; with `payroll_enabled` off no rates are read and net = gross), `llogaritTvsh(amount, date)` (VAT off → 0). Flag on but no valid rate in `dbo.tatimet` → `TatimetMungojneException` → 500. Used by `/prezenca/raporti-mujor` (pay), `GET /projekti/{id}` and `/menaxheri/dashboard` (VAT). `projekti_detajet.pagesa` is the price **without** VAT; VAT is calculated on read, not stored. Kosovo rates: `sql/migrations/2026-11-30_tatimet_kosovo_rates.sql` (verify with an accountant). Not implemented yet: storing VAT on projects, the `pagat_mujore` table.
 
 ### Status / code values
 | Field | Values |
@@ -256,7 +256,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
 
-- **Unreleased** — `PUT /menaxheri/update` is now manager-only (added to the MENAXHER matcher and a role check in the controller; previously a worker token could update the manager with the same id). Removed the non-existent `/puntori/refresh` and `/puntori/logout` from the public matchers. Added `CLAUDE.md`. Tax groundwork: `tvsh_enabled` / `payroll_enabled` on `dbo.companyauth` (read into `TenantInfo` / `TenantContext`), new `dbo.tatimet` table with `Tatim` entity and `TatimRepository`, migration `sql/migrations/2026-11-29_tatimet.sql`. Added `TenantService.deleteTenant` (drops a whole tenant schema + its dbo rows). `registerTenant` now generates a unique random `tenant_key`. **API change:** `POST /auth/company/register` now creates a new tenant (no `X-Tenant-ID`, no `tenantKey` in the body) and returns the new `tenantKey`: SQL login in master + schema/user/grants (`db/TenantProvision.sql`) + tables (`db/TenantTemplate.sql`, generated from the SSMS export `sql/export/DBTemplate.sql` by `sql/tools/make_tenant_template.py`). `registerTenant` replaced by `registerCompany`; `deleteTenant` also drops the login. **API change:** `POST /menaxheri/register` now requires `ROLE_COMPANY` (was: open, only for `moler_test`): company tokens carry `tenantId`, `JwtAuthFilter` authenticates them as `ROLE_COMPANY` for their own tenant, `SecurityConfig` has `hasRole("COMPANY")`. Company tokens issued before this have no `tenantId`: log in again. Added `JwtAuthFilterCompanyTest`. Removed unused `TenantDetailsDTO`, the `tenants` JPA entity and the unused `ProjektiRepository.findProjektiWithDetailsById` (it read `dbo.` tables).
+- **v0.2.5** (2026-11-30) — Tax calculation: `TatimService` + `PagaKalkulator`, both respect `tvsh_enabled` / `payroll_enabled` (flag off = no rates read, no deductions / no VAT). New fields (additive): `paga` on `/prezenca/raporti-mujor`, `detajet.tvsh` on `GET /projekti/{id}`, `pasqyraTvsh` on `/menaxheri/dashboard`. Flag on without rates → `TatimetMungojneException` (500). Migration `sql/migrations/2026-11-30_tatimet_kosovo_rates.sql` (run before enabling a flag). Added `TatimServiceTest`.
+- **v0.2.1 – v0.2.4** (2026-11-29) — `PUT /menaxheri/update` is now manager-only (added to the MENAXHER matcher and a role check in the controller; previously a worker token could update the manager with the same id). Removed the non-existent `/puntori/refresh` and `/puntori/logout` from the public matchers. Added `CLAUDE.md`. Tax groundwork: `tvsh_enabled` / `payroll_enabled` on `dbo.companyauth` (read into `TenantInfo` / `TenantContext`), new `dbo.tatimet` table with `Tatim` entity and `TatimRepository`, migration `sql/migrations/2026-11-29_tatimet.sql`. Added `TenantService.deleteTenant` (drops a whole tenant schema + its dbo rows). `registerTenant` now generates a unique random `tenant_key`. **API change:** `POST /auth/company/register` now creates a new tenant (no `X-Tenant-ID`, no `tenantKey` in the body) and returns the new `tenantKey`: SQL login in master + schema/user/grants (`db/TenantProvision.sql`) + tables (`db/TenantTemplate.sql`, generated from the SSMS export `sql/export/DBTemplate.sql` by `sql/tools/make_tenant_template.py`). `registerTenant` replaced by `registerCompany`; `deleteTenant` also drops the login. **API change:** `POST /menaxheri/register` now requires `ROLE_COMPANY` (was: open, only for `moler_test`): company tokens carry `tenantId`, `JwtAuthFilter` authenticates them as `ROLE_COMPANY` for their own tenant, `SecurityConfig` has `hasRole("COMPANY")`. Company tokens issued before this have no `tenantId`: log in again. Added `JwtAuthFilterCompanyTest`. Removed unused `TenantDetailsDTO`, the `tenants` JPA entity and the unused `ProjektiRepository.findProjektiWithDetailsById` (it read `dbo.` tables).
 
 - **v0.1.28** (2026-11-28) — baseline for this document. Latest feature: `GET /prezenca/raporti-mujor` (monthly report) and `pagesa_sot` on attendance.
 - **v0.1.25 – v0.1.27** (2026-11-28) — Requests (`/kerkesat`) feature added and reworked (worker sends to chosen manager); attendance detail fixes.

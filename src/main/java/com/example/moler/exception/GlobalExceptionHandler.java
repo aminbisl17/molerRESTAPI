@@ -38,6 +38,17 @@ public class GlobalExceptionHandler {
                 ));
     }
 
+    // Company has VAT/payroll on but dbo.tatimet has no valid rate: server setup error
+    @ExceptionHandler(TatimetMungojneException.class)
+    public ResponseEntity<?> handleTatimetMungojne(TatimetMungojneException ex) {
+
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(Map.of(
+                        "status", 500,
+                        "message", ex.getMessage()
+                ));
+    }
+
     // Ownership / permission checks inside services
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<?> handleForbidden(AccessDeniedException ex) {

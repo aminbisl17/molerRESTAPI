@@ -49,6 +49,7 @@ public class PrezencaService {
     private final ProjektiPrezencaPuntoretRepository projektiPrezencaRepository;
     private final ProjektiPrezencaMenaxheretRepository projektiMenaxheretRepository;
     private final NotificationService notificationService;
+    private final TatimService tatimService;
 
     private static final Logger log = LoggerFactory.getLogger(PrezencaService.class);
 
@@ -58,8 +59,10 @@ public class PrezencaService {
             PuntoriRepository puntoriRepository,
             ProjektiPrezencaPuntoretRepository projektiPrezencaRepository,
             ProjektiPrezencaMenaxheretRepository projektiMenaxheretRepository,
-            NotificationService notificationService
+            NotificationService notificationService,
+            TatimService tatimService
     ) {
+        this.tatimService = tatimService;
         this.prezencaRepository = prezencaRepository;
         this.projektiRepository = projektiRepository;
         this.puntoriRepository = puntoriRepository;
@@ -649,22 +652,30 @@ public class PrezencaService {
         );
     }
 
-    // Monthly report for all workers: verified days worked and the sum of pagesa_sot
+    // Monthly report for all workers: verified days worked, the sum of pagesa_sot (gross),
+    // and that sum after taxes (no deductions when the company has payroll disabled)
     @Transactional(readOnly = true)
     public List<RaportiMujorResponse> getRaportiMujor() {
 
         YearMonth muaji = YearMonth.now(ZoneId.of("Europe/Skopje"));
 
+        // Rates valid on the first day of the month, read once for all workers
+        PagaKalkulator kalkulator = tatimService.kalkulatorIPages(muaji.atDay(1));
+
         return prezencaRepository
                 .findRaportiMujor(muaji.atDay(1), muaji.atEndOfMonth())
                 .stream()
-                .map(r -> new RaportiMujorResponse(
-                        ((Number) r[0]).longValue(),
-                        (String) r[1],
-                        (String) r[2],
-                        ((Number) r[3]).doubleValue(),
-                        new BigDecimal(r[4].toString()).setScale(2, RoundingMode.HALF_UP)
-                ))
+                .map(r -> {
+                    BigDecimal bruto = new BigDecimal(r[4].toString()).setScale(2, RoundingMode.HALF_UP);
+                    return new RaportiMujorResponse(
+                            ((Number) r[0]).longValue(),
+                            (String) r[1],
+                            (String) r[2],
+                            ((Number) r[3]).doubleValue(),
+                            bruto,
+                            kalkulator.llogarit(bruto)
+                    );
+                })
                 .toList();
     }
 }

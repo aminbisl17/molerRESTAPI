@@ -1,6 +1,7 @@
 package com.example.moler.dto.Projekti;
 
 import com.example.moler.dto.Klienti.KlientiResponse;
+import com.example.moler.dto.Tatimet.TvshLlogaritur;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -50,6 +51,7 @@ public record ProjektiDetailsResponse(
             LocalDateTime ditaFillimit,
             LocalDateTime ditaAnulimit,
             LocalDateTime ditaPerfundimit,
-            String pershkrimiAnulimit
+            String pershkrimiAnulimit,
+            TvshLlogaritur tvsh   // VAT on pagesa; tvshAktiv=false and meTvsh = pagesa when the company has VAT off
     ) {}
 }

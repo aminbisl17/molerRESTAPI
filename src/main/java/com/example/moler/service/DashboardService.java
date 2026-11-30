@@ -31,6 +31,7 @@ public class DashboardService {
     private final ProjektiDetajetRepository projektiDetajetRepository;
     private final KlientiRepository klientiRepository;
     private final KerkesaRepository kerkesaRepository;
+    private final TatimService tatimService;
 
     public DashboardService(
             PuntoriRepository puntoriRepository,
@@ -38,8 +39,10 @@ public class DashboardService {
             PrezencaPuntoreveRepository prezencaRepository,
             ProjektiDetajetRepository projektiDetajetRepository,
             KlientiRepository klientiRepository,
-            KerkesaRepository kerkesaRepository
+            KerkesaRepository kerkesaRepository,
+            TatimService tatimService
     ) {
+        this.tatimService = tatimService;
         this.kerkesaRepository = kerkesaRepository;
         this.puntoriRepository = puntoriRepository;
         this.projektiRepository = projektiRepository;
@@ -77,8 +80,11 @@ public class DashboardService {
         // Total number of clients (tenant schema)
         long nrKlienteve = klientiRepository.count();
 
+        // VAT on this month's total (rate valid on the first day of the month)
+        var pasqyraTvsh = tatimService.llogaritTvsh(pasqyra, muajiAktual.atDay(1));
+
         return new MenaxheriDashboardResponse(
-                puntoretAktiv, paVerifikuara, projektetAktive, pasqyra, nrKlienteve
+                puntoretAktiv, paVerifikuara, projektetAktive, pasqyra, nrKlienteve, pasqyraTvsh
         );
     }
 

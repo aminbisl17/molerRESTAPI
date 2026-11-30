@@ -35,7 +35,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -56,6 +58,7 @@ public class ProjektiService {
     private final ProjektiPrezencaPuntoretRepository prezencaPuntoretRepository;
     private final ProjektiDetajetRepository projektidetajetRepository;
     private final KlientiService klientiService;
+    private final TatimService tatimService;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -69,8 +72,10 @@ public class ProjektiService {
             ProjektiPrezencaMenaxheretRepository prezencaMenaxheretRepository,
             ProjektiPrezencaPuntoretRepository prezencaPuntoretRepository,
             ProjektiDetajetRepository projektidetajetRepository,
-            KlientiService klientiService
+            KlientiService klientiService,
+            TatimService tatimService
     ) {
+        this.tatimService = tatimService;
         this.projektiRepository = projektiRepository;
         this.menaxheriRepository = menaxheriRepository;
         this.puntoriRepository = puntoriRepository;
@@ -389,6 +394,12 @@ public ProjektiDetailsResponse getProjektiById(Long id) {
                     "Detajet e projektit me ID " + id + " nuk ekzistojne."
             ));
 
+    // VAT on pagesa (pagesa is the price without VAT). Rate valid on the completion
+    // date, or today if the project is not completed. VAT off -> tvsh 0, meTvsh = pagesa.
+    LocalDate dataTvsh = d.getDitaPerfundimit() != null
+            ? d.getDitaPerfundimit().toLocalDate()
+            : LocalDate.now(ZoneId.of("Europe/Skopje"));
+
     ProjektiDetailsResponse.DetajetResponse detajet =
             new ProjektiDetailsResponse.DetajetResponse(
                     d.getM2(),
@@ -397,7 +408,8 @@ public ProjektiDetailsResponse getProjektiById(Long id) {
                     d.getDitaFillimit(),
                     d.getDitaAnulimit(),
                     d.getDitaPerfundimit(),
-                    d.getPershkrimiAnulimit()
+                    d.getPershkrimiAnulimit(),
+                    tatimService.llogaritTvsh(d.getPagesa(), dataTvsh)
             );
 
     return new ProjektiDetailsResponse(
