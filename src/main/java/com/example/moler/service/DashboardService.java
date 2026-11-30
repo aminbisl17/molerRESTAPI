@@ -122,6 +122,9 @@ public class DashboardService {
         // Own requests waiting for a decision
         long nrKerkesave = kerkesaRepository.countByPuntori_IdAndStatusi(idPuntorit, "w");
 
-        return new PuntoriDashboardResponse(ditet, rroga, nrKerkesave);
+        // Pay after pension + TAP (rates valid on the first day of the month)
+        var paga = tatimService.llogaritPagen(rroga, fillimi);
+
+        return new PuntoriDashboardResponse(ditet, rroga, nrKerkesave, paga);
     }
 }

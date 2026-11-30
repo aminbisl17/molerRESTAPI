@@ -1,9 +1,12 @@
 package com.example.moler.dto.Dashboard;
 
+import com.example.moler.dto.Tatimet.PagaLlogaritur;
+
 import java.math.BigDecimal;
 
 public record PuntoriDashboardResponse(
         double pjesmarrjetEVerifikuara, // verified days worked this month (a half day "h" counts 0.5)
-        BigDecimal rrogaEAkumuluar,    // pay earned this month ("h" days count half)
-        long nrKerkesave               // own requests still waiting ("w")
+        BigDecimal rrogaEAkumuluar,    // gross pay earned this month ("h" days count half)
+        long nrKerkesave,              // own requests still waiting ("w")
+        PagaLlogaritur paga            // rrogaEAkumuluar after taxes; neto = bruto when payroll is off
 ) {}

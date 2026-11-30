@@ -148,7 +148,7 @@ Access rules come from `SecurityConfig` **plus** extra role checks inside contro
 | Method | Path | Notes |
 |---|---|---|
 | POST | `/puntori/login` | public |
-| GET | `/puntori/dashboard` | `PuntoriDashboardResponse` |
+| GET | `/puntori/dashboard` | `PuntoriDashboardResponse` (+ `paga`: this month's pay after pension/TAP; neto = bruto when payroll is off) |
 | GET / PUT | `/puntori/data` | own profile; PUT may change only phone, username, password |
 
 ### Clients — `KlientiController` `/klienti` (M)
@@ -219,7 +219,7 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 
 Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) are filled by the DB — never set them from Java. Schema changes must be done in SQL Server by hand (and in every tenant schema). Migration scripts are kept in `sql/migrations/` (named `YYYY-MM-DD_<name>.sql`, re-runnable, not run automatically).
 
-**Tax design (in progress):** rates live in `dbo.tatimet`; calculations will be done in Spring Boot (`BigDecimal`), and the calculated amounts saved on the record (VAT columns on `projekti_detajet`, monthly pay in a future `pagat_mujore` table). Payroll order: employee pension from gross → TAP on (gross − employee pension) by progressive brackets (`kufiri_poshtem < x <= kufiri_siperm`) → net; employer pension is an extra cost. `TatimService` does it: `kalkulatorIPages(date)` returns a `PagaKalkulator` (rates read once; with `payroll_enabled` off no rates are read and net = gross), `llogaritTvsh(amount, date)` (VAT off → 0). Flag on but no valid rate in `dbo.tatimet` → `TatimetMungojneException` → 500. Used by `/prezenca/raporti-mujor` (pay), `GET /projekti/{id}` and `/menaxheri/dashboard` (VAT). `projekti_detajet.pagesa` is the price **without** VAT; VAT is calculated on read, not stored. Kosovo rates: `sql/migrations/2026-11-30_tatimet_kosovo_rates.sql` (verify with an accountant). Not implemented yet: storing VAT on projects, the `pagat_mujore` table.
+**Tax design (in progress):** rates live in `dbo.tatimet`; calculations will be done in Spring Boot (`BigDecimal`), and the calculated amounts saved on the record (VAT columns on `projekti_detajet`, monthly pay in a future `pagat_mujore` table). Payroll order: employee pension from gross → TAP on (gross − employee pension) by progressive brackets (`kufiri_poshtem < x <= kufiri_siperm`) → net; employer pension is an extra cost. `TatimService` does it: `kalkulatorIPages(date)` returns a `PagaKalkulator` (rates read once; with `payroll_enabled` off no rates are read and net = gross), `llogaritTvsh(amount, date)` (VAT off → 0). Flag on but no valid rate in `dbo.tatimet` → `TatimetMungojneException` → 500. Used by `/prezenca/raporti-mujor` and `/puntori/dashboard` (pay), `GET /projekti/{id}` and `/menaxheri/dashboard` (VAT). `projekti_detajet.pagesa` is the price **without** VAT; VAT is calculated on read, not stored. Kosovo rates: `sql/migrations/2026-11-30_tatimet_kosovo_rates.sql` (verify with an accountant). Not implemented yet: storing VAT on projects, the `pagat_mujore` table.
 
 ### Status / code values
 | Field | Values |
