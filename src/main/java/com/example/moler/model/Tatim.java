@@ -2,7 +2,6 @@ package com.example.moler.model;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 
 import jakarta.persistence.*;
 
@@ -46,9 +45,6 @@ public class Tatim {
     // Null = still valid
     @Column(name = "data_mbarimit")
     private LocalDate dataMbarimit;
-
-    @Column(name = "data_krijimit", insertable = false, updatable = false)
-    private LocalDateTime dataKrijimit;
 
     public Long getId() {
         return id;
@@ -100,9 +96,5 @@ public class Tatim {
 
     public void setDataMbarimit(LocalDate dataMbarimit) {
         this.dataMbarimit = dataMbarimit;
-    }
-
-    public LocalDateTime getDataKrijimit() {
-        return dataKrijimit;
     }
 }
