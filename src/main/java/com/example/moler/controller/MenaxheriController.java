@@ -470,12 +470,11 @@ public ResponseEntity<?> updatePuntori(
 
     return ResponseEntity.ok(response);
 }
-// Display names for puntori.pozita in notifications. Fill in the real names;
-// an unknown code is shown as-is.
+// Display names for puntori.pozita in notifications; an unknown code is shown as-is.
 private static final Map<String, String> EMRAT_E_POZITAVE = Map.of(
-        "p", "p",
-        "nm", "nm",
-        "m", "m"
+        "p", "Puntor",
+        "nm", "Ndihmes Mjeshter",
+        "m", "Mjeshter"
 );
 
 // Notifies the worker about a manager's changes: one notification, one sentence per change.

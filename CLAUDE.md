@@ -226,7 +226,7 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 |---|---|
 | `projekti.statusi` | `w` waiting, `e` in progress (default), `cm` completed, `c` cancelled. Changing status stamps `dita_fillimit` (e) / `dita_perfundimit` (cm) / `dita_anulimit` (c) and clears the others |
 | `projekti.prioriteti` default `s`; `ambienti` default `m`; `statusi_projektit` default `a` | other values not validated in Java |
-| `puntori.pozita` | `p`, `nm`, `m` |
+| `puntori.pozita` | `p` Puntor, `nm` Ndihmes Mjeshter, `m` Mjeshter |
 | `puntori.statusi` | `a` active, `ja` inactive (inactive cannot log in / refresh) |
 | `prezenca.statusi` | `nv` not verified, `v` verified, `c` cancelled |
 | `prezenca.lloji_orarit` | `f` full day (1 day, full wage), `h` half day (0.5 day, half wage) |
