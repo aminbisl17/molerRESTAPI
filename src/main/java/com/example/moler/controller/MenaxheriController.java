@@ -8,6 +8,8 @@ import com.example.moler.model.puntori;
 import com.example.moler.repository.MenaxheriRepository;
 import com.example.moler.repository.PuntoriRepository;
 import com.example.moler.service.DashboardService;
+import com.example.moler.service.NotificationService;
+import com.example.moler.dto.Notification.Marresi;
 import com.example.moler.dto.MenaxheriDTO.UpdateMenaxheriDTO;
 import com.example.moler.dto.MenaxheriDTO.UpdatePuntoriDTO;
 import com.example.moler.dto.PuntoriDTO.PuntoriResponseDTO;
@@ -19,8 +21,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 @RestController
 @RequestMapping("/menaxheri")
@@ -34,6 +40,8 @@ public class MenaxheriController {
 
     private final DashboardService dashboardService;
 
+    private final NotificationService notificationService;
+
 
     @Autowired
     private BCryptPasswordEncoder passwordEncoder;
@@ -42,8 +50,10 @@ public MenaxheriController(
         MenaxheriRepository menaxheriRepository,
         PuntoriRepository puntoriRepository,
         JwtUtil jwtUtil,
-        DashboardService dashboardService) {
+        DashboardService dashboardService,
+        NotificationService notificationService) {
 
+    this.notificationService = notificationService;
     this.menaxheriRepository = menaxheriRepository;
     this.puntoriRepository = puntoriRepository;
     this.jwtUtil = jwtUtil;
@@ -376,6 +386,16 @@ public ResponseEntity<?> updatePuntori(
                 .body(Map.of("message", "Puntori not found"));
     }
 
+    // Old values, to tell the worker what changed
+    String paraPozita = puntori.getPozita();
+    BigDecimal paraRroga = puntori.getRrogaDitore();
+    List<Object> paraTjera = List.of(
+            Objects.toString(puntori.getEmri(), ""),
+            Objects.toString(puntori.getMbiemri(), ""),
+            Objects.toString(puntori.getNumriTelefonit(), ""),
+            Objects.toString(puntori.getStatusi(), "")
+    );
+
     // Validate position
     if (dto.pozita() != null && !dto.pozita().isBlank()) {
         String pozita = dto.pozita().trim().toLowerCase();
@@ -433,6 +453,8 @@ public ResponseEntity<?> updatePuntori(
 
     puntori updated = puntoriRepository.save(puntori);
 
+    njoftoPuntorinPerNdryshimet(updated, paraPozita, paraRroga, paraTjera);
+
     PuntoriResponseDTO response = new PuntoriResponseDTO(
             updated.getId(),
             updated.getEmri(),
@@ -448,6 +470,67 @@ public ResponseEntity<?> updatePuntori(
 
     return ResponseEntity.ok(response);
 }
+// Display names for puntori.pozita in notifications. Fill in the real names;
+// an unknown code is shown as-is.
+private static final Map<String, String> EMRAT_E_POZITAVE = Map.of(
+        "p", "p",
+        "nm", "nm",
+        "m", "m"
+);
+
+// Notifies the worker about a manager's changes: one notification, one sentence per change.
+// Daily wage and position get their own sentence; any other change gets a generic one.
+// Nothing is sent if nothing actually changed. A notification failure never fails the update.
+private void njoftoPuntorinPerNdryshimet(
+        puntori p,
+        String paraPozita,
+        BigDecimal paraRroga,
+        List<Object> paraTjera) {
+
+    List<String> fjalite = new ArrayList<>();
+
+    boolean rrogaNdryshoi = p.getRrogaDitore() != null
+            && (paraRroga == null || paraRroga.compareTo(p.getRrogaDitore()) != 0);
+    if (rrogaNdryshoi) {
+        fjalite.add("Rroga juaj ditore tani eshte "
+                + p.getRrogaDitore().setScale(2, RoundingMode.HALF_UP) + " €.");
+    }
+
+    if (p.getPozita() != null && !p.getPozita().equals(paraPozita)) {
+        fjalite.add("Pozita juaj tani eshte "
+                + EMRAT_E_POZITAVE.getOrDefault(p.getPozita(), p.getPozita()) + ".");
+    }
+
+    List<Object> tani = List.of(
+            Objects.toString(p.getEmri(), ""),
+            Objects.toString(p.getMbiemri(), ""),
+            Objects.toString(p.getNumriTelefonit(), ""),
+            Objects.toString(p.getStatusi(), "")
+    );
+    if (!tani.equals(paraTjera)) {
+        fjalite.add("Te dhenat tuaja u perditesuan nga menaxheri.");
+    }
+
+    if (fjalite.isEmpty()) {
+        return;
+    }
+
+    String titulli = fjalite.size() == 1 && rrogaNdryshoi ? "Rroga u perditesua"
+            : fjalite.size() == 1 && fjalite.get(0).startsWith("Pozita") ? "Pozita u perditesua"
+            : "Te dhenat u perditesuan";
+
+    try {
+        notificationService.dergo(
+                List.of(Marresi.puntor(p.getId())),
+                titulli,
+                String.join(" ", fjalite),
+                Map.of("tipi", "puntori_perditesuar", "idPuntorit", p.getId())
+        );
+    } catch (Exception e) {
+        // the update is already saved; don't fail the request because of the notification
+    }
+}
+
 // DELETE /menaxheri/puntori/{id}
 @DeleteMapping("/puntori/{id}")
 public ResponseEntity<?> deletePuntori(@PathVariable Long id) {

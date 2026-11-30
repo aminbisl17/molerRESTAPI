@@ -141,7 +141,7 @@ Access rules come from `SecurityConfig` **plus** extra role checks inside contro
 | GET | `/menaxheri/dashboard` | M | `MenaxheriDashboardResponse` (+ `pasqyraTvsh`: VAT on `pasqyra`) |
 | GET | `/menaxheri/puntori` | M | all workers |
 | POST | `/menaxheri/puntori/register` | M | create worker (pozita `p`/`nm`/`m`, rrogaDitore ≥ 0, statusi defaults `a`) |
-| PUT | `/menaxheri/puntori/{id}` | M | partial update incl. `statusi` `a`/`ja` |
+| PUT | `/menaxheri/puntori/{id}` | M | partial update incl. `statusi` `a`/`ja`; notifies the worker (`puntori_perditesuar`): new daily wage, new position (names in `EMRAT_E_POZITAVE`), or "Te dhenat tuaja u perditesuan nga menaxheri" for other changes; nothing if nothing changed |
 | DELETE | `/menaxheri/puntori/{id}` | M | |
 
 ### Worker — `PuntoriController` `/puntori` (role P, except login)
@@ -232,7 +232,7 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 | `prezenca.lloji_orarit` | `f` full day (1 day, full wage), `h` half day (0.5 day, half wage) |
 | `kerkesa.statusi` | `w` waiting, `a` approved, `d` declined |
 | `push_tokens.platform` | `a` android, `i` ios |
-| `njoftim.tipi` | `prezenca_e_re`, `prezenca_verifikuar`, `prezenca_anuluar`, `prezenca_fshire`, `kerkesa_e_re`, `kerkesa_e_aprovuar`, `kerkesa_e_refuzuar`; `null` = manual message |
+| `njoftim.tipi` | `prezenca_e_re`, `prezenca_verifikuar`, `prezenca_anuluar`, `prezenca_fshire`, `kerkesa_e_re`, `kerkesa_e_aprovuar`, `kerkesa_e_refuzuar`, `puntori_perditesuar`; `null` = manual message |
 
 ## 7. Cross-cutting behavior
 
