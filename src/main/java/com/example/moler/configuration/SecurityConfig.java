@@ -141,6 +141,7 @@ public class SecurityConfig {
 
                 // COMPANY ENDPOINTS (company token from /auth/company/login)
                 .requestMatchers(HttpMethod.POST, "/menaxheri/register").hasRole("COMPANY")
+                .requestMatchers("/company/**").hasRole("COMPANY")
 
                 // MENAXHER ENDPOINTS
                 .requestMatchers(

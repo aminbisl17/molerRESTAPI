@@ -67,7 +67,7 @@ Code, DB columns and API fields are in **Albanian**. Glossary:
 | `authentication/` | `TenantFilter` (resolves tenant), `JwtAuthFilter` (validates JWT, sets Spring Security auth), `JwtUtil` (create/parse tokens) |
 | `configuration/` | `SecurityConfig` (URL rules, auth managers, BCrypt), multi-tenancy (`TenantContext`, `TenantIdentifierResolver`, `SchemaMultiTenantConnectionProvider`, `HibernateTenantConfig`), `AsyncConfig` (@EnableAsync) |
 | `controller/` | REST controllers (see §5) |
-| `service/` | Business logic. Big ones: `ProjektiService`, `PrezencaService`, `KerkesaService`, `NotificationService`, `TenantService` |
+| `service/` | Business logic. Big ones: `ProjektiService`, `PrezencaService`, `KerkesaService`, `NotificationService`, `TenantService`; `CompanyService` (company account, JDBC on `dbo.companyauth`) |
 | `repository/` | Spring Data JPA repositories (derived queries + some `@Query`/`@EntityGraph`) |
 | `model/` | JPA entities (several class names are lowercase, e.g. `puntori`, `menaxheri`, `projekti`) |
 | `dto/` | Java `record` request/response types, grouped by feature folder |
@@ -132,6 +132,13 @@ Access rules come from `SecurityConfig` **plus** extra role checks inside contro
 | POST | `/auth/menaxheri/logout` | only clears a `refreshToken` cookie (204) |
 | POST | `/auth/company/register` | **creates a new tenant** (schema + SQL login + tables); no `X-Tenant-ID` |
 | POST | `/auth/company/login`, `/refresh`, `/enrollment/code`, `/enrollment/verify` | see §4 |
+
+### Company account — `CompanyController` `/company` (C only: company token + `X-Tenant-ID`)
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/company/me` | `{id, companyName, username, createdAt, tvshEnabled, payrollEnabled}` from `dbo.companyauth` (id = token's company id) |
+| PATCH | `/company/me` | `{tvshEnabled?, payrollEnabled?}`: only sent fields change, none → 400; returns the updated company. Takes effect on the next request (flags are read per request in `TenantFilter`) |
+| PUT | `/company/password` | `{currentPassword, newPassword}` (min 8; wrong current → 400) → 204. Existing tokens stay valid until they expire |
 
 ### Manager — `MenaxheriController` `/menaxheri`
 | Method | Path | Access | Notes |
@@ -201,7 +208,7 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 | Entity (class) | Table | Key fields / notes |
 |---|---|---|
 | — (JDBC only) | `dbo.tenants` | central tenant registry (read/written by `TenantService` with `JdbcTemplate`, no entity) |
-| — (JDBC only) | `dbo.companyauth`, `dbo.companyauth_codes` | company accounts and enrollment codes. `companyauth` also holds `tvsh_enabled` (charges VAT on services) and `payroll_enabled` (withholds pension + TAP), BIT default 0; `UQ_companyauth_tenant` = one row per tenant |
+| — (JDBC only) | `dbo.companyauth`, `dbo.companyauth_codes` | company accounts and enrollment codes. `companyauth` also holds `tvsh_enabled` (charges VAT on services) and `payroll_enabled` (withholds pension + TAP), BIT (DB defaults: `tvsh_enabled` 0, `payroll_enabled` **1**); changed by `PATCH /company/me`; `UQ_companyauth_tenant` = one row per tenant |
 | `Tatim` | `dbo.tatimet` | tax rates shared by all tenants: `lloji` (`tvsh`, `pensioni_puntori`, `pensioni_punedhenesi`, `tap`), `perqindja`, TAP bracket `kufiri_poshtem`/`kufiri_siperm` (null for flat rates), validity `data_fillimit`/`data_mbarimit` (null = still valid). `TatimRepository.findValideNeDate(lloji, date)`. Tenant DB users need `GRANT SELECT ON dbo.tatimet` |
 | `menaxheri` | `menaxheri` | emri, mbiemri, numri_telefonit (unique), email, username (unique), password |
 | `puntori` | `puntori` | + pozita, rroga_ditore, statusi, data_e_deaktivizimit (DB-managed) |
@@ -256,6 +263,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.12** (2026-12-02) — New `CompanyController` (`/company/**`, `hasRole("COMPANY")`): `GET /company/me` (company profile), `PATCH /company/me` (update `tvshEnabled` and/or `payrollEnabled`), `PUT /company/password`. Docs: `payroll_enabled` DB default is 1, not 0.
 
 - **v0.2.11** (2026-12-02) — Company refresh token (`type=COMPANY_REFRESH`, 30 days). `POST /auth/company/login` now also returns `companyRefreshToken` (additive). New `POST /auth/company/refresh` `{companyRefreshToken}` → `{companyToken, companyRefreshToken}`.
 
