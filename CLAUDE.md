@@ -95,13 +95,14 @@ Style used across the code: controllers often read the user id/role directly fro
 | Access | `sub`=username, `id`, `role` (`ROLE_MENAXHER`/`ROLE_PUNTOR`), `tenantId`, no `type` | 24 h | `Authorization: Bearer` on API calls |
 | Refresh | same + `type=REFRESH` | 30 days | `POST /auth/refresh` |
 | Company | `sub`=username, `id` (companyauth.Id), `role=ROLE_COMPANY`, `tenantId`, `type=COMPANY_ACCESS` | 24 h | `/auth/company/enrollment/code`, `/menaxheri/register` |
+| Company refresh | same + `type=COMPANY_REFRESH` | 30 days | `POST /auth/company/refresh` only |
 | Tenant | `tenantKey`, `type=TENANT_ACCESS` | 24 h | generator exists, currently unused |
 
 `JwtAuthFilter`: skips `/auth/company/**` (AuthController checks company tokens there itself) and `/ws**`. A **company token** (`validateCompanyToken`: type `COMPANY_ACCESS` + role `ROLE_COMPANY`) is authenticated as `ROLE_COMPANY` (principal = username, details = company id) only if its `tenantId` equals the current tenant **and** `TenantService.companyOwnsTenant` confirms it in `dbo.companyauth` (one DB query per request), else 403. For user tokens `validateToken` accepts only tokens **without** `type`; token `tenantId` must equal the current tenant (else 403 "Tenant mismatch"); loads the user with `MenaxheriDetailsService` or `PuntoriDetailsService` depending on role.
 
 ### Company onboarding flow (tables in `dbo`: `companyauth`, `companyauth_codes`)
 1. `POST /auth/company/register` `{company_name, username, password}`, **no tenant header** → `{tenantKey, companyName, username}` (201). This **creates a whole new tenant** via `TenantService.registerCompany` (see "Tenant provisioning" below); one company account per tenant.
-2. `POST /auth/company/login` → `{companyToken}`.
+2. `POST /auth/company/login` → `{companyToken, companyRefreshToken}`. Renew with `POST /auth/company/refresh` `{companyRefreshToken}` (+ `X-Tenant-ID`; token tenant must match, company account must still exist with the same username) → new pair.
 3. `POST /auth/company/enrollment/code` (Bearer companyToken) → 6-digit code, BCrypt-hashed in DB, valid 5 min. **Dev behavior: the code is returned in the response.**
 4. `POST /auth/company/enrollment/verify` `{username, code}` (no tenant header needed) → `{tenantKey, companyName}`. The app then sends `X-Tenant-ID: tenantKey` on all requests.
 5. `POST /menaxheri/register` with the companyToken + `X-Tenant-ID` → creates managers (a new tenant has none). Managers then create workers.
@@ -130,7 +131,7 @@ Access rules come from `SecurityConfig` **plus** extra role checks inside contro
 | POST | `/auth/menaxheri/login` | |
 | POST | `/auth/menaxheri/logout` | only clears a `refreshToken` cookie (204) |
 | POST | `/auth/company/register` | **creates a new tenant** (schema + SQL login + tables); no `X-Tenant-ID` |
-| POST | `/auth/company/login`, `/enrollment/code`, `/enrollment/verify` | see §4 |
+| POST | `/auth/company/login`, `/refresh`, `/enrollment/code`, `/enrollment/verify` | see §4 |
 
 ### Manager — `MenaxheriController` `/menaxheri`
 | Method | Path | Access | Notes |
@@ -255,6 +256,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.11** (2026-12-02) — Company refresh token (`type=COMPANY_REFRESH`, 30 days). `POST /auth/company/login` now also returns `companyRefreshToken` (additive). New `POST /auth/company/refresh` `{companyRefreshToken}` → `{companyToken, companyRefreshToken}`.
 
 - **v0.2.10** (2026-12-02) — `POST /projekti/create` now sets `statusi=w` (waiting) by default instead of `e`; `dita_fillimit` is stamped when the project is later moved to `e`. (The DB column default is still `'e'`, unused by the app.)
 

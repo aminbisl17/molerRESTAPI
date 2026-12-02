@@ -254,14 +254,70 @@ public ResponseEntity<?> logout(HttpServletResponse response) {
                     .body(Map.of("message", "Invalid username or password"));
         }
 
-        String companyToken = jwtUtil.generateCompanyToken(
+        return ResponseEntity.ok(companyTokens(id, username, tenantId));
+    }
+
+    // --------------------------------------------------
+    // REFRESH COMPANY TOKEN
+    // POST /auth/company/refresh  {companyRefreshToken}
+    // Needs X-Tenant-ID of the company's tenant (checked against the token)
+    // --------------------------------------------------
+
+    @PostMapping("/company/refresh")
+    public ResponseEntity<?> refreshCompanyToken(
+            @RequestBody Map<String, String> request
+    ) {
+
+        String refreshToken = request.get("companyRefreshToken");
+
+        if (refreshToken == null || refreshToken.isBlank()
+                || !jwtUtil.validateCompanyRefreshToken(refreshToken)) {
+
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "Invalid company refresh token"));
+        }
+
+        Long id = jwtUtil.extractId(refreshToken);
+        Long tenantId = jwtUtil.extractTenantId(refreshToken);
+        String username = jwtUtil.extractUsername(refreshToken);
+
+        if (tenantId == null || !tenantId.equals(TenantContext.getTenantId())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "Tenant mismatch"));
+        }
+
+        // The company account must still exist, belong to this tenant
+        // and have the same username as when the token was issued.
+        List<String> usernames = jdbcTemplate.queryForList(
+                """
+                SELECT Username
+                FROM dbo.companyauth
+                WHERE Id = ?
+                  AND TenantId = ?
+                """,
+                String.class,
                 id,
-                username,
                 tenantId
         );
 
-        return ResponseEntity.ok(
-                Map.of("companyToken", companyToken)
+        if (usernames.isEmpty() || !usernames.get(0).equals(username)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "Company account not found"));
+        }
+
+        return ResponseEntity.ok(companyTokens(id, username, tenantId));
+    }
+
+    private Map<String, String> companyTokens(
+            Long id,
+            String username,
+            Long tenantId
+    ) {
+        return Map.of(
+                "companyToken",
+                jwtUtil.generateCompanyToken(id, username, tenantId),
+                "companyRefreshToken",
+                jwtUtil.generateCompanyRefreshToken(id, username, tenantId)
         );
     }
 

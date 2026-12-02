@@ -24,6 +24,7 @@ public class JwtUtil {
 
     public static final String ROLE_COMPANY = "ROLE_COMPANY";
     public static final String TYPE_COMPANY_ACCESS = "COMPANY_ACCESS";
+    public static final String TYPE_COMPANY_REFRESH = "COMPANY_REFRESH";
 
     private final SecretKey key;
 
@@ -102,6 +103,32 @@ public class JwtUtil {
                 .setExpiration(new Date(
                         System.currentTimeMillis()
                                 + ACCESS_TOKEN_EXPIRATION
+                ))
+                .signWith(key, SignatureAlgorithm.HS256)
+                .compact();
+    }
+
+    // --------------------------------------------------
+    // COMPANY REFRESH TOKEN
+    // --------------------------------------------------
+
+    // Only accepted by POST /auth/company/refresh. Its own type keeps it from
+    // passing validateToken, validateRefreshToken or validateCompanyToken.
+    public String generateCompanyRefreshToken(
+            Long id,
+            String username,
+            Long tenantId
+    ) {
+        return Jwts.builder()
+                .setSubject(username)
+                .claim("id", id)
+                .claim("role", ROLE_COMPANY)
+                .claim("tenantId", tenantId)
+                .claim("type", TYPE_COMPANY_REFRESH)
+                .setIssuedAt(new Date())
+                .setExpiration(new Date(
+                        System.currentTimeMillis()
+                                + REFRESH_TOKEN_EXPIRATION
                 ))
                 .signWith(key, SignatureAlgorithm.HS256)
                 .compact();
@@ -207,6 +234,22 @@ public class JwtUtil {
             Claims claims = getClaims(token);
 
             return TYPE_COMPANY_ACCESS.equals(claims.get("type", String.class))
+                    && ROLE_COMPANY.equals(claims.get("role", String.class));
+
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    // --------------------------------------------------
+    // VALIDATE COMPANY REFRESH TOKEN
+    // --------------------------------------------------
+
+    public boolean validateCompanyRefreshToken(String token) {
+        try {
+            Claims claims = getClaims(token);
+
+            return TYPE_COMPANY_REFRESH.equals(claims.get("type", String.class))
                     && ROLE_COMPANY.equals(claims.get("role", String.class));
 
         } catch (Exception e) {
