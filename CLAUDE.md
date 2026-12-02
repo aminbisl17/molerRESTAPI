@@ -158,7 +158,7 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 ### Projects — `ProjektiController` `/projekti` (M)
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/projekti/create` | creator manager always assigned; client required; optional managers, workers, materials; defaults `statusi=e`, `statusi_projektit=a`, `prioriteti=s`, `ambienti=m` |
+| POST | `/projekti/create` | creator manager always assigned; client required; optional managers, workers, materials; defaults `statusi=w`, `statusi_projektit=a`, `prioriteti=s`, `ambienti=m` |
 | GET | `/projekti` | all projects |
 | GET | `/projekti/{id}` | details; `detajet.tvsh` = VAT on `pagesa` (rate on completion date, else today; VAT off → 0) |
 | GET | `/projekti/form-data` | all managers, workers, materials, clients for the create form |
@@ -224,7 +224,7 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ### Status / code values
 | Field | Values |
 |---|---|
-| `projekti.statusi` | `w` waiting, `e` in progress (default), `cm` completed, `c` cancelled. Changing status stamps `dita_fillimit` (e) / `dita_perfundimit` (cm) / `dita_anulimit` (c) and clears the others |
+| `projekti.statusi` | `w` waiting (default on create), `e` in progress, `cm` completed, `c` cancelled. Changing status stamps `dita_fillimit` (e) / `dita_perfundimit` (cm) / `dita_anulimit` (c) and clears the others |
 | `projekti.prioriteti` default `s`; `ambienti` default `m`; `statusi_projektit` default `a` | other values not validated in Java |
 | `puntori.pozita` | `p` Puntor, `nm` Ndihmes Mjeshter, `m` Mjeshter |
 | `puntori.statusi` | `a` active, `ja` inactive (inactive cannot log in / refresh) |
@@ -255,6 +255,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.10** (2026-12-02) — `POST /projekti/create` now sets `statusi=w` (waiting) by default instead of `e`; `dita_fillimit` is stamped when the project is later moved to `e`. (The DB column default is still `'e'`, unused by the app.)
 
 - **v0.2.7** (2026-11-30) — Fix: `/puntori/dashboard` (and every tax lookup) failed with `Invalid column name 'data_krijimit'` where `dbo.tatimet` lacks that column. Removed the unused `data_krijimit` field from the `Tatim` entity.
 - **v0.2.6** (2026-11-30) — `paga` (pay after pension/TAP) added to `/puntori/dashboard`.

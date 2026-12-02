@@ -150,7 +150,7 @@ public class ProjektiService {
         projekti.setLokacioni(request.lokacioni());
         projekti.setKerkesa(request.kerkesa());
 
-        projekti.setStatusi("e");
+        projekti.setStatusi("w");
         projekti.setStatusiProjektit("a");
 
         projekti.setPrioriteti(
