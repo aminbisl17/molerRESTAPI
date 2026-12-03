@@ -4,6 +4,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
+import java.sql.Date;
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -46,6 +48,39 @@ public class NormatEKompaniseRepository {
                 (rs, n) -> map(rs),
                 companyId
         ));
+    }
+
+    /** One legal rate row from dbo.tatimet. */
+    public record NormaLigjore(
+            String lloji,
+            BigDecimal perqindja,
+            BigDecimal kufiriPoshtem,
+            BigDecimal kufiriSiperm
+    ) {}
+
+    /**
+     * All legal rates valid on the date, TAP brackets lowest first. Runs on the
+     * app's own login (not the tenant user), so it works even for a tenant
+     * whose DB user has no SELECT on dbo.tatimet.
+     */
+    public List<NormaLigjore> normatLigjore(LocalDate data) {
+        Date d = Date.valueOf(data);
+        return jdbcTemplate.query(
+                """
+                SELECT lloji, perqindja, kufiri_poshtem, kufiri_siperm
+                FROM dbo.tatimet
+                WHERE data_fillimit <= ?
+                  AND (data_mbarimit IS NULL OR data_mbarimit >= ?)
+                ORDER BY lloji, CASE WHEN kufiri_poshtem IS NULL THEN 0 ELSE 1 END, kufiri_poshtem
+                """,
+                (rs, n) -> new NormaLigjore(
+                        rs.getString("lloji"),
+                        rs.getBigDecimal("perqindja"),
+                        rs.getBigDecimal("kufiri_poshtem"),
+                        rs.getBigDecimal("kufiri_siperm")
+                ),
+                d, d
+        );
     }
 
     private static final String SELECT = """

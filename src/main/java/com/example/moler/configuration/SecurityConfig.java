@@ -136,7 +136,11 @@ public class SecurityConfig {
         "/auth/**",
 
         // PUNTOR AUTH
-        "/puntori/login"
+        "/puntori/login",
+
+        // Spring's error page: unhandled exceptions are forwarded here without
+        // the JWT auth, so without this every 500 would show up as 403
+        "/error"
 ).permitAll()
 
                 // COMPANY ENDPOINTS (company token from /auth/company/login)

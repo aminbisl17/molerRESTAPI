@@ -9,6 +9,7 @@ import com.example.moler.dto.Tatimet.TvshLlogaritur;
 import com.example.moler.exception.TatimetMungojneException;
 import com.example.moler.model.Tatim;
 import com.example.moler.repository.NormatEKompaniseRepository;
+import com.example.moler.repository.NormatEKompaniseRepository.NormaLigjore;
 import com.example.moler.repository.NormatEKompaniseRepository.NormatEKompanise;
 import com.example.moler.repository.TatimRepository;
 
@@ -84,26 +85,31 @@ public class TatimService {
      * Rates of a company account as shown on GET /company/me: its own rate where set,
      * else the legal one. Missing legal rates are returned as null, not thrown.
      */
-    @Transactional(readOnly = true)
+    // JDBC only (app login), no tenant connection: see NormatEKompaniseRepository.normatLigjore
     public TatimetEKompanise normatEKompanise(Long companyId, LocalDate data) {
 
         NormatEKompanise teKompanise = normatEKompaniseRepository.perKompani(companyId);
+        List<NormaLigjore> ligjore = normatEKompaniseRepository.normatLigjore(data);
 
-        List<KllapaTap> tap = tatimRepository.findValideNeDate(Tatim.TAP, data).stream()
-                .map(t -> new KllapaTap(t.getKufiriPoshtem(), t.getKufiriSiperm(), t.getPerqindja()))
+        List<KllapaTap> tap = ligjore.stream()
+                .filter(n -> Tatim.TAP.equals(n.lloji()))
+                .map(n -> new KllapaTap(n.kufiriPoshtem(), n.kufiriSiperm(), n.perqindja()))
                 .toList();
 
         return new TatimetEKompanise(
-                norma(teKompanise.tvsh(), Tatim.TVSH, data),
-                norma(teKompanise.pensioniPuntori(), Tatim.PENSIONI_PUNTORI, data),
-                norma(teKompanise.pensioniPunedhenesi(), Tatim.PENSIONI_PUNEDHENESI, data),
+                norma(teKompanise.tvsh(), Tatim.TVSH, ligjore),
+                norma(teKompanise.pensioniPuntori(), Tatim.PENSIONI_PUNTORI, ligjore),
+                norma(teKompanise.pensioniPunedhenesi(), Tatim.PENSIONI_PUNEDHENESI, ligjore),
                 tap
         );
     }
 
-    private NormaTatimit norma(BigDecimal eKompanise, String lloji, LocalDate data) {
-        List<Tatim> ligjore = tatimRepository.findValideNeDate(lloji, data);
-        BigDecimal standarde = ligjore.isEmpty() ? null : ligjore.get(0).getPerqindja();
+    private static NormaTatimit norma(BigDecimal eKompanise, String lloji, List<NormaLigjore> ligjore) {
+        BigDecimal standarde = ligjore.stream()
+                .filter(n -> lloji.equals(n.lloji()))
+                .map(NormaLigjore::perqindja)
+                .findFirst()
+                .orElse(null);
         return new NormaTatimit(
                 eKompanise != null ? eKompanise : standarde,
                 standarde,

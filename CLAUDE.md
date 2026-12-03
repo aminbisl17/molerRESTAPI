@@ -255,6 +255,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 - `POST /auth/company/register` is public and creates a schema + server login per call: there is no rate limit or invite check yet.
 - `dbo.tenants`, `dbo.companyauth`, `dbo.companyauth_codes`, `dbo.tatimet` must exist **only in `dbo`**, never in tenant schemas (the template tool leaves them out). `dbo` itself still holds a copy of the tenant tables (the original single tenant): never write `dbo.` in front of a tenant table in a query, or it reads that copy instead of the tenant's.
 - `TenantService.deleteTenant(tenantKey, confirmSchemaName)` permanently deletes a tenant in one transaction: drops every object in its schema (FKs → temporal versioning off → views/procs → tables → functions → synonyms/sequences → types), the schema, the `<schema>_user` DB user, and its rows in `dbo.companyauth_codes`, `dbo.companyauth`, `dbo.tenants`; after commit drops the `<schema>_user` login in master (`loginDropped=false` if that failed). Refuses unregistered/protected schemas, a wrong confirmation, or FKs from other schemas into it. Not exposed by any endpoint.
+- `/error` is `permitAll` in `SecurityConfig`: an unhandled exception is forwarded there without JWT auth, so without it every 500 showed up as 403.
+- `GET /company/me` reads the legal rates from `dbo.tatimet` with JDBC (app login), not through the tenant connection, so it works even if a tenant user lacks `GRANT SELECT ON dbo.tatimet`. Tax **calculations** still read through the tenant connection and need that grant.
 - The enrollment code is returned in the API response (dev mode); production should send it via email/SMS.
 - `.vscode/` is gitignored.
 
@@ -263,6 +265,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.14** (2026-12-03) — Fix: `GET /company/me` returned 403. Unhandled exceptions were forwarded to `/error` without auth → 403; `/error` is now `permitAll`, so errors show as 500 with the real message. `/company/me` reads legal rates from `dbo.tatimet` via JDBC (app login) instead of the tenant connection, so it no longer needs the tenant's `GRANT SELECT ON dbo.tatimet`.
 
 - **v0.2.13** (2026-12-03) — Per-company tax rates: new nullable `dbo.companyauth` columns `tvsh_perqindja`, `pensioni_puntori_perqindja`, `pensioni_punedhenesi_perqindja` (NULL = legal rate from `dbo.tatimet`); **run `sql/migrations/2026-12-03_companyauth_normat.sql` before deploying**. `GET /company/me` adds `tatimet` (rates used, legal rates, TAP brackets). `PATCH /company/me` accepts `tvshPerqindja`, `pensioniPuntoriPerqindja`, `pensioniPunedhenesiPerqindja` (0–100) and `rivendosNormat`. `TatimService` uses the company's own rate when set (new `NormatEKompaniseRepository`); TAP brackets stay legal-only.
 
