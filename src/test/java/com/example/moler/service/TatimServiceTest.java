@@ -9,12 +9,9 @@ import com.example.moler.dto.Tatimet.PagaLlogaritur;
 import com.example.moler.dto.Tatimet.TvshLlogaritur;
 import com.example.moler.exception.TatimetMungojneException;
 import com.example.moler.model.Tatim;
-import com.example.moler.repository.NormatEKompaniseRepository;
-import com.example.moler.repository.NormatEKompaniseRepository.NormatEKompanise;
 import com.example.moler.repository.TatimRepository;
 
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -27,14 +24,7 @@ class TatimServiceTest {
     private static final LocalDate DATA = LocalDate.of(2026, 11, 1);
 
     private final TatimRepository repo = mock(TatimRepository.class);
-    private final NormatEKompaniseRepository normatRepo = mock(NormatEKompaniseRepository.class);
-    private final TatimService service = new TatimService(repo, normatRepo);
-
-    @BeforeEach
-    void setUp() {
-        // By default the company has no rates of its own
-        when(normatRepo.perTenant(any())).thenReturn(NormatEKompanise.ASNJE);
-    }
+    private final TatimService service = new TatimService(repo);
 
     @AfterEach
     void tearDown() {
@@ -142,34 +132,5 @@ class TatimServiceTest {
         assertTrue(t.tvshAktiv());
         assertEquals(bd("180.00"), t.tvsh());
         assertEquals(bd("1180.00"), t.meTvsh());
-    }
-
-    @Test
-    void tvshOn_companyRateReplacesLegalRate() {
-        TenantContext.setTvshEnabled(true);
-        normatEKosoves();
-        when(normatRepo.perTenant(any()))
-                .thenReturn(new NormatEKompanise(bd("8.00"), null, null));
-
-        TvshLlogaritur t = service.llogaritTvsh(bd("1000"), DATA);
-
-        assertEquals(bd("8.00"), t.perqindja());
-        assertEquals(bd("80.00"), t.tvsh());
-    }
-
-    @Test
-    void payrollOn_companyPensionRates_tapStillLegal() {
-        TenantContext.setPayrollEnabled(true);
-        normatEKosoves();
-        when(normatRepo.perTenant(any()))
-                .thenReturn(new NormatEKompanise(null, bd("10.00"), bd("7.00")));
-
-        PagaLlogaritur p = service.llogaritPagen(bd("600"), DATA);
-
-        // pension 60 -> taxable 540 -> TAP 200*8% + 90*10% = 25 -> net 515
-        assertEquals(bd("60.00"), p.pensioniPuntori());
-        assertEquals(bd("25.00"), p.tap());
-        assertEquals(bd("515.00"), p.neto());
-        assertEquals(bd("42.00"), p.pensioniPunedhenesi());
     }
 }

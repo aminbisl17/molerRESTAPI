@@ -2,14 +2,18 @@ package com.example.moler.service;
 
 import com.example.moler.dto.CompanyDTO.ChangeCompanyPasswordRequest;
 import com.example.moler.dto.CompanyDTO.CompanyResponse;
+import com.example.moler.dto.CompanyDTO.KllapaTap;
+import com.example.moler.dto.CompanyDTO.TatimetEKompanise;
 import com.example.moler.dto.CompanyDTO.UpdateCompanyRequest;
 import com.example.moler.exception.ResourceNotFoundException;
+import com.example.moler.model.Tatim;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -24,18 +28,13 @@ public class CompanyService {
 
     private final JdbcTemplate jdbcTemplate;
     private final BCryptPasswordEncoder passwordEncoder;
-    private final TatimService tatimService;
-
-    private static final BigDecimal NJEQIND = new BigDecimal("100");
 
     public CompanyService(
             JdbcTemplate jdbcTemplate,
-            BCryptPasswordEncoder passwordEncoder,
-            TatimService tatimService
+            BCryptPasswordEncoder passwordEncoder
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.passwordEncoder = passwordEncoder;
-        this.tatimService = tatimService;
     }
 
     public CompanyResponse getCompany(Long companyId) {
@@ -71,7 +70,7 @@ public class CompanyService {
         return new CompanyResponse(
                 c.id(), c.companyName(), c.username(), c.createdAt(),
                 c.tvshEnabled(), c.payrollEnabled(),
-                tatimService.normatEKompanise(companyId, LocalDate.now())
+                tatimetLigjore(LocalDate.now())
         );
     }
 
@@ -91,19 +90,9 @@ public class CompanyService {
             params.add(request.payrollEnabled());
         }
 
-        boolean rivendos = request != null && Boolean.TRUE.equals(request.rivendosNormat());
-
-        norma(sets, params, "tvsh_perqindja",
-                request == null ? null : request.tvshPerqindja(), "tvshPerqindja", rivendos);
-        norma(sets, params, "pensioni_puntori_perqindja",
-                request == null ? null : request.pensioniPuntoriPerqindja(), "pensioniPuntoriPerqindja", rivendos);
-        norma(sets, params, "pensioni_punedhenesi_perqindja",
-                request == null ? null : request.pensioniPunedhenesiPerqindja(), "pensioniPunedhenesiPerqindja", rivendos);
-
         if (sets.isEmpty()) {
             throw new IllegalArgumentException(
-                    "Dergo te pakten nje fushe: tvshEnabled, payrollEnabled, tvshPerqindja, "
-                            + "pensioniPuntoriPerqindja, pensioniPunedhenesiPerqindja ose rivendosNormat."
+                    "Dergo te pakten nje fushe: tvshEnabled ose payrollEnabled."
             );
         }
 
@@ -121,27 +110,52 @@ public class CompanyService {
         return getCompany(companyId);
     }
 
-    // Sent rate -> set it; not sent + rivendos -> back to the legal rate (NULL); else unchanged
-    private static void norma(List<String> sets, List<Object> params, String kolona,
-                              BigDecimal vlera, String fusha, boolean rivendos) {
+    /**
+     * Legal rates from dbo.tatimet valid on the date (read-only for companies).
+     * JDBC on the app login, not the tenant connection, so it does not depend
+     * on the tenant user's GRANT SELECT ON dbo.tatimet.
+     */
+    private TatimetEKompanise tatimetLigjore(LocalDate data) {
 
-        if (vlera == null) {
-            if (rivendos) {
-                sets.add(kolona + " = NULL");
-            }
-            return;
-        }
+        Date d = Date.valueOf(data);
+        List<Tatim> normat = jdbcTemplate.query(
+                """
+                SELECT lloji, perqindja, kufiri_poshtem, kufiri_siperm
+                FROM dbo.tatimet
+                WHERE data_fillimit <= ?
+                  AND (data_mbarimit IS NULL OR data_mbarimit >= ?)
+                ORDER BY lloji, CASE WHEN kufiri_poshtem IS NULL THEN 0 ELSE 1 END, kufiri_poshtem
+                """,
+                (rs, n) -> {
+                    Tatim t = new Tatim();
+                    t.setLloji(rs.getString("lloji"));
+                    t.setPerqindja(rs.getBigDecimal("perqindja"));
+                    t.setKufiriPoshtem(rs.getBigDecimal("kufiri_poshtem"));
+                    t.setKufiriSiperm(rs.getBigDecimal("kufiri_siperm"));
+                    return t;
+                },
+                d, d
+        );
 
-        if (vlera.signum() < 0 || vlera.compareTo(NJEQIND) > 0) {
-            throw new IllegalArgumentException(fusha + " duhet te jete nga 0 deri ne 100.");
-        }
+        List<KllapaTap> tap = normat.stream()
+                .filter(t -> Tatim.TAP.equals(t.getLloji()))
+                .map(t -> new KllapaTap(t.getKufiriPoshtem(), t.getKufiriSiperm(), t.getPerqindja()))
+                .toList();
 
-        if (vlera.stripTrailingZeros().scale() > 2) {
-            throw new IllegalArgumentException(fusha + " mund te kete te shumten 2 decimale.");
-        }
+        return new TatimetEKompanise(
+                normaFikse(normat, Tatim.TVSH),
+                normaFikse(normat, Tatim.PENSIONI_PUNTORI),
+                normaFikse(normat, Tatim.PENSIONI_PUNEDHENESI),
+                tap
+        );
+    }
 
-        sets.add(kolona + " = ?");
-        params.add(vlera);
+    private static BigDecimal normaFikse(List<Tatim> normat, String lloji) {
+        return normat.stream()
+                .filter(t -> lloji.equals(t.getLloji()))
+                .map(Tatim::getPerqindja)
+                .findFirst()
+                .orElse(null);
     }
 
     public void changePassword(Long companyId, ChangeCompanyPasswordRequest request) {
