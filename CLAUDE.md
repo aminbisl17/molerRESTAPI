@@ -178,8 +178,8 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 | POST | `/prezenca/apliko` | P | `{llojiOrarit: "f"/"h", idProjektet: [...]}` — once per day (UQ `id_puntorit, dita`); notifies the projects' managers |
 | GET | `/prezenca/form-data` | P | projects for the form, today's status, last day's projects |
 | DELETE | `/prezenca` | P or M | P: deletes own **today's** attendance if still `nv`. M: body `{idPrezencave}`, any status, only on own projects |
-| GET | `/prezenca/puntori/{idPuntorit}` | P (self only) or M (only own projects) | statuses `nv` + `v` |
-| GET | `/prezenca` | M | all attendance on manager's projects |
+| GET | `/prezenca/puntori/{idPuntorit}` | P (self only) or M (only own projects) | statuses `nv` + `v`; each entry has `pagesaSot` (gross day pay from `pagesa_sot`) |
+| GET | `/prezenca` | M | all attendance on manager's projects (same `PrezencaResponse`, incl. `pagesaSot`) |
 | GET | `/prezenca/nv` | M | unverified on manager's projects |
 | GET | `/prezenca/raporti-mujor` | M | current-month report for all workers: verified days (half = 0.5), sum of `pagesa_sot` (gross) and `paga` (pension/TAP/net/employer cost via `TatimService`; no deductions when payroll is off) |
 | PATCH | `/prezenca/v` | M | verify `{idPrezencave}` (must be `nv`, on manager's projects) |
@@ -266,6 +266,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.16** (2026-12-03) — `PrezencaResponse` adds `pagesaSot` (gross pay for the day, DB-computed `pagesa_sot`), so `GET /prezenca/puntori/{idPuntorit}` and `GET /prezenca` return it (additive).
 
 - **v0.2.15** (2026-12-03) — Companies can no longer change tax rates: `PATCH /company/me` takes only `{tvshEnabled?, payrollEnabled?}` again. Removed the per-company rates (`NormatEKompaniseRepository`, migration `2026-12-03_companyauth_normat.sql`); calculations use only `dbo.tatimet`. **API change:** `GET /company/me` `tatimet` is now plain numbers `{tvsh, pensioniPuntori, pensioniPunedhenesi, tap: [...]}` (legal rates valid today, read-only).
 

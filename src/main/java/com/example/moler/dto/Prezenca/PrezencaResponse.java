@@ -1,5 +1,6 @@
 package com.example.moler.dto.Prezenca;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -20,6 +21,7 @@ public record PrezencaResponse(
         String arsyejaAnulimit,    // only when "c"
         LocalDateTime dataAnulimit, // only when "c"
         LocalDateTime dataKrijimit,
+        BigDecimal pagesaSot,      // pay for this day (pagesa_sot, computed by the DB, gross)
         List<ProjektiData> projektet
 ) {
     public record ProjektiData(

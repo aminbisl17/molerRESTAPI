@@ -578,6 +578,7 @@ public class PrezencaService {
                 p.getArsyejaAnulimit(),
                 p.getDataAnulimit(),
                 p.getDataKrijimit(),
+                p.getPagesaSot(),
                 projektet
         );
     }
