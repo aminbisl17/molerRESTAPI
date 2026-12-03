@@ -10,7 +10,6 @@ import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
-import java.security.Key;
 import java.util.Date;
 
 @Component
@@ -135,27 +134,6 @@ public class JwtUtil {
     }
 
     // --------------------------------------------------
-    // TENANT ACCESS TOKEN
-    // --------------------------------------------------
-
-    public String generateTenantToken(
-            String username,
-            String tenantKey
-    ) {
-        return Jwts.builder()
-                .setSubject(username)
-                .claim("tenantKey", tenantKey)
-                .claim("type", "TENANT_ACCESS")
-                .setIssuedAt(new Date())
-                .setExpiration(new Date(
-                        System.currentTimeMillis()
-                                + ACCESS_TOKEN_EXPIRATION
-                ))
-                .signWith(key, SignatureAlgorithm.HS256)
-                .compact();
-    }
-
-    // --------------------------------------------------
     // EXTRACT CLAIMS
     // --------------------------------------------------
 
@@ -179,18 +157,6 @@ public class JwtUtil {
         return tenantId instanceof Number number
                 ? number.longValue()
                 : null;
-    }
-
-    public String extractTenantKey(String token) {
-        return getClaims(token).get("tenantKey", String.class);
-    }
-
-    public String extractType(String token) {
-        return getClaims(token).get("type", String.class);
-    }
-
-    public String extractCode(String token) {
-        return getClaims(token).get("code", String.class);
     }
 
     // --------------------------------------------------
@@ -251,21 +217,6 @@ public class JwtUtil {
 
             return TYPE_COMPANY_REFRESH.equals(claims.get("type", String.class))
                     && ROLE_COMPANY.equals(claims.get("role", String.class));
-
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    // --------------------------------------------------
-    // VALIDATE TENANT TOKEN
-    // --------------------------------------------------
-
-    public boolean validateTenantToken(String token) {
-        try {
-            return "TENANT_ACCESS".equals(
-                    getClaims(token).get("type", String.class)
-            );
 
         } catch (Exception e) {
             return false;

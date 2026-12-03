@@ -13,9 +13,5 @@ public interface MenaxheriRepository extends JpaRepository<menaxheri, Long> {
 
     boolean existsByUsername(String username);
 
-    Optional<menaxheri> findByNumriTelefonit(String numriTelefonit);
-
     boolean existsByNumriTelefonit(String numriTelefonit);
-
-    Optional<menaxheri> findByEmail(String email);
 }

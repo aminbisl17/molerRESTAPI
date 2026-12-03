@@ -96,7 +96,6 @@ Style used across the code: controllers often read the user id/role directly fro
 | Refresh | same + `type=REFRESH` | 30 days | `POST /auth/refresh` |
 | Company | `sub`=username, `id` (companyauth.Id), `role=ROLE_COMPANY`, `tenantId`, `type=COMPANY_ACCESS` | 24 h | `/auth/company/enrollment/code`, `/menaxheri/register` |
 | Company refresh | same + `type=COMPANY_REFRESH` | 30 days | `POST /auth/company/refresh` only |
-| Tenant | `tenantKey`, `type=TENANT_ACCESS` | 24 h | generator exists, currently unused |
 
 `JwtAuthFilter`: skips `/auth/company/**` (AuthController checks company tokens there itself) and `/ws**`. A **company token** (`validateCompanyToken`: type `COMPANY_ACCESS` + role `ROLE_COMPANY`) is authenticated as `ROLE_COMPANY` (principal = username, details = company id) only if its `tenantId` equals the current tenant **and** `TenantService.companyOwnsTenant` confirms it in `dbo.companyauth` (one DB query per request), else 403. For user tokens `validateToken` accepts only tokens **without** `type`; token `tenantId` must equal the current tenant (else 403 "Tenant mismatch"); loads the user with `MenaxheriDetailsService` or `PuntoriDetailsService` depending on role.
 
@@ -266,6 +265,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.17** (2026-12-03) — Cleanup, no API change. Removed unused code: the tenant token (`JwtUtil.generateTenantToken` / `validateTenantToken`) and the `extractTenantKey` / `extractType` / `extractCode` extractors, `TenantService.getSchemaName`, unused derived queries in the Menaxheri, Puntori, Projekti, Prezenca, ProjektiDetajet, ProjektiMateriali and project-join repositories, and unused imports.
 
 - **v0.2.16** (2026-12-03) — `PrezencaResponse` adds `pagesaSot` (gross pay for the day, DB-computed `pagesa_sot`), so `GET /prezenca/puntori/{idPuntorit}` and `GET /prezenca` return it (additive).
 

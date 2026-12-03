@@ -4,15 +4,12 @@ import com.example.moler.model.puntori;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
-import java.util.List;
 import java.util.Optional;
 
 @Repository
 public interface PuntoriRepository extends JpaRepository<puntori, Long> {
 
     Optional<puntori> findByUsername(String username);
-
-    Optional<puntori> findByNumriTelefonit(String numriTelefonit);
 
     boolean existsByNumriTelefonit(String numriTelefonit);
 
@@ -22,11 +19,5 @@ public interface PuntoriRepository extends JpaRepository<puntori, Long> {
 
     boolean existsByUsernameAndIdNot(String username, Long id);
 
-    List<puntori> findByStatusi(String statusi);
-
     long countByStatusi(String statusi);
-
-    List<puntori> findByPozita(String pozita);
-
-    List<puntori> findByStatusiAndPozita(String statusi, String pozita);
 }

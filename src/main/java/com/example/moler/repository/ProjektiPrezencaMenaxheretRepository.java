@@ -16,8 +16,6 @@ public interface ProjektiPrezencaMenaxheretRepository
 
     List<ProjektiPrezencaMenaxheret> findByProjekti_Id(Long idProjekti);
 
-    List<ProjektiPrezencaMenaxheret> findByMenaxheri_Id(Long idMenaxherit);
-
     // Distinct managers responsible for any of the given projects
     @Query("""
         SELECT DISTINCT m.menaxheri.id
@@ -27,11 +25,4 @@ public interface ProjektiPrezencaMenaxheretRepository
     List<Long> findMenaxheriIdsByProjektiIds(
             @Param("idProjektet") Collection<Long> idProjektet
     );
-
-    boolean existsByProjekti_IdAndMenaxheri_Id(
-            Long idProjekti,
-            Long idMenaxherit
-    );
-
-    void deleteByProjekti_Id(Long idProjekti);
 }

@@ -11,20 +11,7 @@ import java.util.List;
 @Repository
 public interface ProjektiRepository extends JpaRepository<projekti, Long> {
 
-    List<projekti> findByStatusi(String statusi);
-
     long countByStatusiIn(List<String> statuset);
-
-    List<projekti> findByPrioriteti(String prioriteti);
-
-    List<projekti> findByStatusiProjektit(String statusiProjektit);
-
-    List<projekti> findByStatusiAndStatusiProjektit(
-            String statusi,
-            String statusiProjektit
-    );
-
-    List<projekti> findByEmriContainingIgnoreCase(String emri);
 
     // Load the client together with the projects (avoids one query per project)
     @Override

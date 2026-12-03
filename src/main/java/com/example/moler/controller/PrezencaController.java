@@ -5,7 +5,6 @@ import com.example.moler.dto.Prezenca.AnuloPrezenceRequest;
 import com.example.moler.dto.Prezenca.AplikoPrezenceRequest;
 import com.example.moler.dto.Prezenca.FshiPrezenceRequest;
 import com.example.moler.dto.Prezenca.PerditesoPrezenceRequest;
-import com.example.moler.dto.Prezenca.PrezencaFormDataResponse;
 import com.example.moler.dto.Prezenca.VerifikoPrezenceRequest;
 import com.example.moler.service.PrezencaService;
 
@@ -13,7 +12,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
 import java.util.Map;
 
 @RestController

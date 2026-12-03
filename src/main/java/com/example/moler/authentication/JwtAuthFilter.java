@@ -3,7 +3,6 @@ package com.example.moler.authentication;
 import com.example.moler.configuration.TenantContext;
 import com.example.moler.service.TenantService;
 
-import io.jsonwebtoken.Claims;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;

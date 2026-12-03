@@ -909,27 +909,4 @@ public TenantInfo findByKey(String tenantKey) {
 
         return count != null && count > 0;
     }
-
-    // --------------------------------------------------
-    // GET SCHEMA NAME
-    // --------------------------------------------------
-
-    public String getSchemaName(String tenantKey) {
-
-        try {
-            return jdbcTemplate.queryForObject(
-                    """
-                    SELECT schema_name
-                    FROM dbo.tenants
-                    WHERE tenant_key = ?
-                    AND is_active = 1
-                    """,
-                    String.class,
-                    tenantKey
-            );
-
-        } catch (Exception e) {
-            return null;
-        }
-    }
 }

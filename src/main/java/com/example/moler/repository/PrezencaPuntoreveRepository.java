@@ -14,17 +14,6 @@ import java.util.Optional;
 public interface PrezencaPuntoreveRepository
         extends JpaRepository<prezencapuntoreve, Long> {
 
-    List<prezencapuntoreve> findByDita(LocalDate dita);
-
-    List<prezencapuntoreve> findByPuntoriId(Long puntoriId);
-
-    List<prezencapuntoreve> findByStatusi(String statusi);
-
-    List<prezencapuntoreve> findByDitaAndStatusi(
-            LocalDate dita,
-            String statusi
-    );
-
     boolean existsByPuntori_IdAndDita(
             Long idPuntorit,
             LocalDate dita
