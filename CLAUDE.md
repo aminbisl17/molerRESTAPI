@@ -136,8 +136,8 @@ Access rules come from `SecurityConfig` **plus** extra role checks inside contro
 ### Company account — `CompanyController` `/company` (C only: company token + `X-Tenant-ID`)
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/company/me` | `{id, companyName, username, createdAt, tvshEnabled, payrollEnabled}` from `dbo.companyauth` (id = token's company id) |
-| PATCH | `/company/me` | `{tvshEnabled?, payrollEnabled?}`: only sent fields change, none → 400; returns the updated company. Takes effect on the next request (flags are read per request in `TenantFilter`) |
+| GET | `/company/me` | `{id, companyName, username, createdAt, tvshEnabled, payrollEnabled, tatimet}` from `dbo.companyauth` (id = token's company id). `tatimet` = rates valid today: `tvsh`, `pensioniPuntori`, `pensioniPunedhenesi` each `{perqindja (used), standarde (legal, from dbo.tatimet), personalizuar}`, plus `tap` brackets (read-only, by law) |
+| PATCH | `/company/me` | `{tvshEnabled?, payrollEnabled?, tvshPerqindja?, pensioniPuntoriPerqindja?, pensioniPunedhenesiPerqindja?, rivendosNormat?}`: only sent fields change, none → 400. Rates 0–100, max 2 decimals (else 400); `rivendosNormat: true` puts every rate not sent back to the legal rate. Returns the updated company. Takes effect on the next request |
 | PUT | `/company/password` | `{currentPassword, newPassword}` (min 8; wrong current → 400) → 204. Existing tokens stay valid until they expire |
 
 ### Manager — `MenaxheriController` `/menaxheri`
@@ -208,7 +208,7 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 | Entity (class) | Table | Key fields / notes |
 |---|---|---|
 | — (JDBC only) | `dbo.tenants` | central tenant registry (read/written by `TenantService` with `JdbcTemplate`, no entity) |
-| — (JDBC only) | `dbo.companyauth`, `dbo.companyauth_codes` | company accounts and enrollment codes. `companyauth` also holds `tvsh_enabled` (charges VAT on services) and `payroll_enabled` (withholds pension + TAP), BIT (DB defaults: `tvsh_enabled` 0, `payroll_enabled` **1**); changed by `PATCH /company/me`; `UQ_companyauth_tenant` = one row per tenant |
+| — (JDBC only) | `dbo.companyauth`, `dbo.companyauth_codes` | company accounts and enrollment codes. `companyauth` also holds `tvsh_enabled` (charges VAT on services) and `payroll_enabled` (withholds pension + TAP), BIT (DB defaults: `tvsh_enabled` 0, `payroll_enabled` **1**); changed by `PATCH /company/me`; `UQ_companyauth_tenant` = one row per tenant. Own rates `tvsh_perqindja`, `pensioni_puntori_perqindja`, `pensioni_punedhenesi_perqindja` DECIMAL(5,2) NULL (NULL = legal rate from `dbo.tatimet`; migration `sql/migrations/2026-12-03_companyauth_normat.sql`) |
 | `Tatim` | `dbo.tatimet` | tax rates shared by all tenants: `lloji` (`tvsh`, `pensioni_puntori`, `pensioni_punedhenesi`, `tap`), `perqindja`, TAP bracket `kufiri_poshtem`/`kufiri_siperm` (null for flat rates), validity `data_fillimit`/`data_mbarimit` (null = still valid). `TatimRepository.findValideNeDate(lloji, date)`. Tenant DB users need `GRANT SELECT ON dbo.tatimet` |
 | `menaxheri` | `menaxheri` | emri, mbiemri, numri_telefonit (unique), email, username (unique), password |
 | `puntori` | `puntori` | + pozita, rroga_ditore, statusi, data_e_deaktivizimit (DB-managed) |
@@ -227,7 +227,7 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 
 Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) are filled by the DB — never set them from Java. Schema changes must be done in SQL Server by hand (and in every tenant schema). Migration scripts are kept in `sql/migrations/` (named `YYYY-MM-DD_<name>.sql`, re-runnable, not run automatically).
 
-**Tax design (in progress):** rates live in `dbo.tatimet`; calculations will be done in Spring Boot (`BigDecimal`), and the calculated amounts saved on the record (VAT columns on `projekti_detajet`, monthly pay in a future `pagat_mujore` table). Payroll order: employee pension from gross → TAP on (gross − employee pension) by progressive brackets (`kufiri_poshtem < x <= kufiri_siperm`) → net; employer pension is an extra cost. `TatimService` does it: `kalkulatorIPages(date)` returns a `PagaKalkulator` (rates read once; with `payroll_enabled` off no rates are read and net = gross), `llogaritTvsh(amount, date)` (VAT off → 0). Flag on but no valid rate in `dbo.tatimet` → `TatimetMungojneException` → 500. Used by `/prezenca/raporti-mujor` and `/puntori/dashboard` (pay), `GET /projekti/{id}` and `/menaxheri/dashboard` (VAT). `projekti_detajet.pagesa` is the price **without** VAT; VAT is calculated on read, not stored. Kosovo rates: `sql/migrations/2026-11-30_tatimet_kosovo_rates.sql` (verify with an accountant). Not implemented yet: storing VAT on projects, the `pagat_mujore` table.
+**Tax design (in progress):** rates live in `dbo.tatimet`; calculations will be done in Spring Boot (`BigDecimal`), and the calculated amounts saved on the record (VAT columns on `projekti_detajet`, monthly pay in a future `pagat_mujore` table). Payroll order: employee pension from gross → TAP on (gross − employee pension) by progressive brackets (`kufiri_poshtem < x <= kufiri_siperm`) → net; employer pension is an extra cost. `TatimService` does it: `kalkulatorIPages(date)` returns a `PagaKalkulator` (rates read once; with `payroll_enabled` off no rates are read and net = gross), `llogaritTvsh(amount, date)` (VAT off → 0). The company's own VAT/pension rate (`dbo.companyauth.*_perqindja`, read by `NormatEKompaniseRepository` with one extra query per calculation) replaces the legal rate when set; TAP brackets always come from `dbo.tatimet`. Own rates have no validity dates, so reports for past months use the current own rate. Flag on but no valid rate in `dbo.tatimet` → `TatimetMungojneException` → 500. Used by `/prezenca/raporti-mujor` and `/puntori/dashboard` (pay), `GET /projekti/{id}` and `/menaxheri/dashboard` (VAT). `projekti_detajet.pagesa` is the price **without** VAT; VAT is calculated on read, not stored. Kosovo rates: `sql/migrations/2026-11-30_tatimet_kosovo_rates.sql` (verify with an accountant). Not implemented yet: storing VAT on projects, the `pagat_mujore` table.
 
 ### Status / code values
 | Field | Values |
@@ -263,6 +263,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.13** (2026-12-03) — Per-company tax rates: new nullable `dbo.companyauth` columns `tvsh_perqindja`, `pensioni_puntori_perqindja`, `pensioni_punedhenesi_perqindja` (NULL = legal rate from `dbo.tatimet`); **run `sql/migrations/2026-12-03_companyauth_normat.sql` before deploying**. `GET /company/me` adds `tatimet` (rates used, legal rates, TAP brackets). `PATCH /company/me` accepts `tvshPerqindja`, `pensioniPuntoriPerqindja`, `pensioniPunedhenesiPerqindja` (0–100) and `rivendosNormat`. `TatimService` uses the company's own rate when set (new `NormatEKompaniseRepository`); TAP brackets stay legal-only.
 
 - **v0.2.12** (2026-12-02) — New `CompanyController` (`/company/**`, `hasRole("COMPANY")`): `GET /company/me` (company profile), `PATCH /company/me` (update `tvshEnabled` and/or `payrollEnabled`), `PUT /company/password`. Docs: `payroll_enabled` DB default is 1, not 0.
 

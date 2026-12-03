@@ -8,5 +8,6 @@ public record CompanyResponse(
         String username,
         LocalDateTime createdAt,
         boolean tvshEnabled,
-        boolean payrollEnabled
+        boolean payrollEnabled,
+        TatimetEKompanise tatimet
 ) {}

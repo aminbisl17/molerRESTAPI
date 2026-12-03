@@ -1,10 +1,15 @@
 package com.example.moler.service;
 
 import com.example.moler.configuration.TenantContext;
+import com.example.moler.dto.CompanyDTO.KllapaTap;
+import com.example.moler.dto.CompanyDTO.NormaTatimit;
+import com.example.moler.dto.CompanyDTO.TatimetEKompanise;
 import com.example.moler.dto.Tatimet.PagaLlogaritur;
 import com.example.moler.dto.Tatimet.TvshLlogaritur;
 import com.example.moler.exception.TatimetMungojneException;
 import com.example.moler.model.Tatim;
+import com.example.moler.repository.NormatEKompaniseRepository;
+import com.example.moler.repository.NormatEKompaniseRepository.NormatEKompanise;
 import com.example.moler.repository.TatimRepository;
 
 import org.springframework.stereotype.Service;
@@ -19,14 +24,19 @@ import java.util.List;
  * Tax calculations. Rates come from dbo.tatimet; whether they apply comes from
  * the company's flags (companyauth.tvsh_enabled / payroll_enabled, in TenantContext).
  * A flag that is off means no rate is read and nothing is deducted or added.
+ * A company may set its own VAT / pension rates (companyauth.*_perqindja);
+ * those replace the legal rate. TAP brackets always come from dbo.tatimet.
  */
 @Service
 public class TatimService {
 
     private final TatimRepository tatimRepository;
+    private final NormatEKompaniseRepository normatEKompaniseRepository;
 
-    public TatimService(TatimRepository tatimRepository) {
+    public TatimService(TatimRepository tatimRepository,
+                        NormatEKompaniseRepository normatEKompaniseRepository) {
         this.tatimRepository = tatimRepository;
+        this.normatEKompaniseRepository = normatEKompaniseRepository;
     }
 
     /** Pay calculator for the current company with the rates valid on the given date. */
@@ -37,9 +47,11 @@ public class TatimService {
             return PagaKalkulator.paTatime();
         }
 
+        NormatEKompanise teKompanise = normatEKompanise();
+
         return PagaKalkulator.meTatime(
-                normaFikse(Tatim.PENSIONI_PUNTORI, data),
-                normaFikse(Tatim.PENSIONI_PUNEDHENESI, data),
+                ose(teKompanise.pensioniPuntori(), Tatim.PENSIONI_PUNTORI, data),
+                ose(teKompanise.pensioniPunedhenesi(), Tatim.PENSIONI_PUNEDHENESI, data),
                 normat(Tatim.TAP, data)
         );
     }
@@ -61,11 +73,51 @@ public class TatimService {
             return new TvshLlogaritur(false, shuma, zero, zero, shuma);
         }
 
-        BigDecimal perqindja = normaFikse(Tatim.TVSH, data);
+        BigDecimal perqindja = ose(normatEKompanise().tvsh(), Tatim.TVSH, data);
         BigDecimal tvsh = shuma.multiply(perqindja)
                 .divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
 
         return new TvshLlogaritur(true, shuma, perqindja, tvsh, shuma.add(tvsh));
+    }
+
+    /**
+     * Rates of a company account as shown on GET /company/me: its own rate where set,
+     * else the legal one. Missing legal rates are returned as null, not thrown.
+     */
+    @Transactional(readOnly = true)
+    public TatimetEKompanise normatEKompanise(Long companyId, LocalDate data) {
+
+        NormatEKompanise teKompanise = normatEKompaniseRepository.perKompani(companyId);
+
+        List<KllapaTap> tap = tatimRepository.findValideNeDate(Tatim.TAP, data).stream()
+                .map(t -> new KllapaTap(t.getKufiriPoshtem(), t.getKufiriSiperm(), t.getPerqindja()))
+                .toList();
+
+        return new TatimetEKompanise(
+                norma(teKompanise.tvsh(), Tatim.TVSH, data),
+                norma(teKompanise.pensioniPuntori(), Tatim.PENSIONI_PUNTORI, data),
+                norma(teKompanise.pensioniPunedhenesi(), Tatim.PENSIONI_PUNEDHENESI, data),
+                tap
+        );
+    }
+
+    private NormaTatimit norma(BigDecimal eKompanise, String lloji, LocalDate data) {
+        List<Tatim> ligjore = tatimRepository.findValideNeDate(lloji, data);
+        BigDecimal standarde = ligjore.isEmpty() ? null : ligjore.get(0).getPerqindja();
+        return new NormaTatimit(
+                eKompanise != null ? eKompanise : standarde,
+                standarde,
+                eKompanise != null
+        );
+    }
+
+    private NormatEKompanise normatEKompanise() {
+        return normatEKompaniseRepository.perTenant(TenantContext.getTenantId());
+    }
+
+    // The company's own rate if set, else the legal rate
+    private BigDecimal ose(BigDecimal eKompanise, String lloji, LocalDate data) {
+        return eKompanise != null ? eKompanise : normaFikse(lloji, data);
     }
 
     private BigDecimal normaFikse(String lloji, LocalDate data) {

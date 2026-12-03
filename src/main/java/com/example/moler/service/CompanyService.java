@@ -9,7 +9,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -22,13 +24,18 @@ public class CompanyService {
 
     private final JdbcTemplate jdbcTemplate;
     private final BCryptPasswordEncoder passwordEncoder;
+    private final TatimService tatimService;
+
+    private static final BigDecimal NJEQIND = new BigDecimal("100");
 
     public CompanyService(
             JdbcTemplate jdbcTemplate,
-            BCryptPasswordEncoder passwordEncoder
+            BCryptPasswordEncoder passwordEncoder,
+            TatimService tatimService
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.passwordEncoder = passwordEncoder;
+        this.tatimService = tatimService;
     }
 
     public CompanyResponse getCompany(Long companyId) {
@@ -48,7 +55,8 @@ public class CompanyService {
                             rs.getString("Username"),
                             createdAt == null ? null : createdAt.toLocalDateTime(),
                             rs.getBoolean("tvsh_enabled"),
-                            rs.getBoolean("payroll_enabled")
+                            rs.getBoolean("payroll_enabled"),
+                            null
                     );
                 },
                 companyId
@@ -58,10 +66,16 @@ public class CompanyService {
             throw new ResourceNotFoundException("Kompania nuk ekziston.");
         }
 
-        return rows.get(0);
+        CompanyResponse c = rows.get(0);
+
+        return new CompanyResponse(
+                c.id(), c.companyName(), c.username(), c.createdAt(),
+                c.tvshEnabled(), c.payrollEnabled(),
+                tatimService.normatEKompanise(companyId, LocalDate.now())
+        );
     }
 
-    /** Updates only the flags that are sent; returns the company after the update. */
+    /** Updates only the fields that are sent; returns the company after the update. */
     public CompanyResponse updateCompany(Long companyId, UpdateCompanyRequest request) {
 
         List<String> sets = new ArrayList<>();
@@ -77,9 +91,19 @@ public class CompanyService {
             params.add(request.payrollEnabled());
         }
 
+        boolean rivendos = request != null && Boolean.TRUE.equals(request.rivendosNormat());
+
+        norma(sets, params, "tvsh_perqindja",
+                request == null ? null : request.tvshPerqindja(), "tvshPerqindja", rivendos);
+        norma(sets, params, "pensioni_puntori_perqindja",
+                request == null ? null : request.pensioniPuntoriPerqindja(), "pensioniPuntoriPerqindja", rivendos);
+        norma(sets, params, "pensioni_punedhenesi_perqindja",
+                request == null ? null : request.pensioniPunedhenesiPerqindja(), "pensioniPunedhenesiPerqindja", rivendos);
+
         if (sets.isEmpty()) {
             throw new IllegalArgumentException(
-                    "Dergo te pakten nje fushe: tvshEnabled ose payrollEnabled."
+                    "Dergo te pakten nje fushe: tvshEnabled, payrollEnabled, tvshPerqindja, "
+                            + "pensioniPuntoriPerqindja, pensioniPunedhenesiPerqindja ose rivendosNormat."
             );
         }
 
@@ -95,6 +119,29 @@ public class CompanyService {
         }
 
         return getCompany(companyId);
+    }
+
+    // Sent rate -> set it; not sent + rivendos -> back to the legal rate (NULL); else unchanged
+    private static void norma(List<String> sets, List<Object> params, String kolona,
+                              BigDecimal vlera, String fusha, boolean rivendos) {
+
+        if (vlera == null) {
+            if (rivendos) {
+                sets.add(kolona + " = NULL");
+            }
+            return;
+        }
+
+        if (vlera.signum() < 0 || vlera.compareTo(NJEQIND) > 0) {
+            throw new IllegalArgumentException(fusha + " duhet te jete nga 0 deri ne 100.");
+        }
+
+        if (vlera.stripTrailingZeros().scale() > 2) {
+            throw new IllegalArgumentException(fusha + " mund te kete te shumten 2 decimale.");
+        }
+
+        sets.add(kolona + " = ?");
+        params.add(vlera);
     }
 
     public void changePassword(Long companyId, ChangeCompanyPasswordRequest request) {
