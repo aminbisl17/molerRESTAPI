@@ -7,6 +7,7 @@ import static org.mockito.Mockito.*;
 import com.example.moler.dto.Oferta.KrijoOfertenRequest;
 import com.example.moler.dto.Oferta.OfertaResponse;
 import com.example.moler.dto.Oferta.PerditesoOfertenRequest;
+import com.example.moler.exception.ResourceNotFoundException;
 import com.example.moler.model.Oferta;
 import com.example.moler.model.klienti;
 import com.example.moler.model.menaxheri;
@@ -80,5 +81,23 @@ class OfertaServiceTest {
         // empty string clears it
         assertNull(service.perditeso(5L, perditeso("")).pershkrimi());
         assertNull(o.getPershkrimi());
+    }
+
+    @Test
+    void fshi_fshinOferten() {
+        Oferta o = new Oferta();
+        when(ofertaRepository.findById(5L)).thenReturn(Optional.of(o));
+
+        service.fshi(5L);
+
+        verify(ofertaRepository).delete(o);
+    }
+
+    @Test
+    void fshi_ofertaNukEkziston_404() {
+        when(ofertaRepository.findById(9L)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> service.fshi(9L));
+        verify(ofertaRepository, never()).delete(any(Oferta.class));
     }
 }

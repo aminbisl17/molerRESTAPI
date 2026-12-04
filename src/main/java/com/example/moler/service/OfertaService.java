@@ -120,6 +120,18 @@ public class OfertaService {
         return OfertaResponse.from(ofertaRepository.saveAndFlush(o));
     }
 
+    @Transactional
+    public void fshi(Long id) {
+
+        Oferta o = ofertaRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Oferta me ID " + id + " nuk ekziston."
+                ));
+
+        ofertaRepository.delete(o);
+        ofertaRepository.flush();
+    }
+
     // Non-negative, at most 2 decimals and maxIntegerDigits digits before the point
     private BigDecimal decimal(BigDecimal value, String field, int maxIntegerDigits) {
 

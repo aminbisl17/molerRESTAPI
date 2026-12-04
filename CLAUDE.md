@@ -168,6 +168,7 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 | POST | `/ofertat` | `{idKlientit, lokacioni, siperfaqja, ambienti?, pershkrimi?, pagesa, tvsh?}`; creator manager from JWT → 201 |
 | GET | `/ofertat/klienti/{idKlientit}` | client's offers, newest first (404 if client missing) |
 | PUT | `/ofertat/{id}` | partial: `numriITelefonit` (changes the **client's** phone, same rules as `PUT /klienti/{id}`, empty string removes), `lokacioni`, `siperfaqja`, `ambienti`, `pershkrimi`, `pagesa`, `tvsh`. Null = unchanged; `""` clears `ambienti` / `pershkrimi` |
+| DELETE | `/ofertat/{id}` | → 204; 404 if the offer doesn't exist. The client is not touched |
 
 `OfertaResponse`: `id`, manager `emri/mbiemri`, `idKlientit`, client `emri/mbiemri/numriITelefonit`, `lokacioni`, `siperfaqja`, `ambienti`, `pershkrimi`, `pagesa`, `tvsh`, `dataKrijimit`. `siperfaqja`/`pagesa` ≥ 0, max 2 decimals; `tvsh` ≥ 0 (meaning — percent or amount — not decided).
 

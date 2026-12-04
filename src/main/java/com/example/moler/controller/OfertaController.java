@@ -54,4 +54,13 @@ public class OfertaController {
 
         return ResponseEntity.ok(ofertaService.perditeso(id, request));
     }
+
+    // DELETE /ofertat/{id} — any manager can delete any offer
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> fshi(@PathVariable Long id) {
+
+        ofertaService.fshi(id);
+
+        return ResponseEntity.noContent().build();
+    }
 }
