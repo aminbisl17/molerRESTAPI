@@ -55,6 +55,7 @@ public class OfertaService {
         o.setLokacioni(required(request.lokacioni(), "Lokacioni", 255));
         o.setSiperfaqja(decimal(request.siperfaqja(), "Siperfaqja", 8));
         o.setAmbienti(optional(request.ambienti(), "Ambienti", 255));
+        o.setPershkrimi(optional(request.pershkrimi()));
         o.setPagesa(decimal(request.pagesa(), "Pagesa", 16));
         o.setTvsh(tvsh(request.tvsh()));
 
@@ -88,6 +89,8 @@ public class OfertaService {
                 ? decimal(request.siperfaqja(), "Siperfaqja", 8) : o.getSiperfaqja();
         String ambienti = request.ambienti() != null
                 ? optional(request.ambienti(), "Ambienti", 255) : o.getAmbienti();
+        String pershkrimi = request.pershkrimi() != null
+                ? optional(request.pershkrimi()) : o.getPershkrimi();
         BigDecimal pagesa = request.pagesa() != null
                 ? decimal(request.pagesa(), "Pagesa", 16) : o.getPagesa();
         Integer tvsh = request.tvsh() != null ? tvsh(request.tvsh()) : o.getTvsh();
@@ -110,6 +113,7 @@ public class OfertaService {
         o.setLokacioni(lokacioni);
         o.setSiperfaqja(siperfaqja);
         o.setAmbienti(ambienti);
+        o.setPershkrimi(pershkrimi);
         o.setPagesa(pagesa);
         o.setTvsh(tvsh);
 
@@ -168,6 +172,16 @@ public class OfertaService {
         }
 
         return checkLength(value.trim(), field, maxLength);
+    }
+
+    // No length limit (NVARCHAR(MAX)); blank -> null
+    private String optional(String value) {
+
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+
+        return value.trim();
     }
 
     private String checkLength(String value, String field, int maxLength) {

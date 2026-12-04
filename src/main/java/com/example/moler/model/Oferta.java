@@ -55,6 +55,10 @@ public class Oferta {
     @Column(name = "ambienti", length = 255)
     private String ambienti;
 
+    // Optional free text, no length limit (NVARCHAR(MAX))
+    @Column(name = "pershkrimi", columnDefinition = "NVARCHAR(MAX)")
+    private String pershkrimi;
+
     @NotNull
     @Digits(integer = 16, fraction = 2)
     @Column(name = "pagesa", nullable = false, precision = 18, scale = 2)
@@ -111,6 +115,14 @@ public class Oferta {
 
     public void setAmbienti(String ambienti) {
         this.ambienti = ambienti;
+    }
+
+    public String getPershkrimi() {
+        return pershkrimi;
+    }
+
+    public void setPershkrimi(String pershkrimi) {
+        this.pershkrimi = pershkrimi;
     }
 
     public BigDecimal getPagesa() {

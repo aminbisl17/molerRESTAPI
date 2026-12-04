@@ -1,0 +1,84 @@
+package com.example.moler.service;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+import com.example.moler.dto.Oferta.KrijoOfertenRequest;
+import com.example.moler.dto.Oferta.OfertaResponse;
+import com.example.moler.dto.Oferta.PerditesoOfertenRequest;
+import com.example.moler.model.Oferta;
+import com.example.moler.model.klienti;
+import com.example.moler.model.menaxheri;
+import com.example.moler.repository.MenaxheriRepository;
+import com.example.moler.repository.OfertaRepository;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import java.math.BigDecimal;
+import java.util.Optional;
+
+class OfertaServiceTest {
+
+    private final OfertaRepository ofertaRepository = mock(OfertaRepository.class);
+    private final MenaxheriRepository menaxheriRepository = mock(MenaxheriRepository.class);
+    private final KlientiService klientiService = mock(KlientiService.class);
+
+    private final OfertaService service =
+            new OfertaService(ofertaRepository, menaxheriRepository, klientiService);
+
+    @BeforeEach
+    void setUp() {
+        when(menaxheriRepository.findById(1L)).thenReturn(Optional.of(new menaxheri()));
+        when(klientiService.findKlienti(2L)).thenReturn(new klienti());
+        // saveAndFlush returns the entity it was given
+        when(ofertaRepository.saveAndFlush(any(Oferta.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+    }
+
+    private KrijoOfertenRequest krijo(String pershkrimi) {
+        return new KrijoOfertenRequest(
+                2L, "Prishtine", new BigDecimal("150.5"), "Dhoma",
+                pershkrimi, new BigDecimal("1200"), 18);
+    }
+
+    private PerditesoOfertenRequest perditeso(String pershkrimi) {
+        return new PerditesoOfertenRequest(null, null, null, null, pershkrimi, null, null);
+    }
+
+    @Test
+    void krijo_ruanDheKthenPershkrimin() {
+        ArgumentCaptor<Oferta> saved = ArgumentCaptor.forClass(Oferta.class);
+
+        OfertaResponse r = service.krijo(1L, krijo("  Lyerje e plote, dy shtresa  "));
+
+        verify(ofertaRepository).saveAndFlush(saved.capture());
+        assertEquals("Lyerje e plote, dy shtresa", saved.getValue().getPershkrimi());
+        assertEquals("Lyerje e plote, dy shtresa", r.pershkrimi());
+    }
+
+    @Test
+    void krijo_paPershkrim_eshteNull() {
+        assertNull(service.krijo(1L, krijo(null)).pershkrimi());
+        assertNull(service.krijo(1L, krijo("   ")).pershkrimi());
+    }
+
+    @Test
+    void perditeso_pershkrimi() {
+        Oferta o = new Oferta();
+        o.setPershkrimi("i vjeter");
+        when(ofertaRepository.findWithDetajetById(5L)).thenReturn(Optional.of(o));
+
+        // null = unchanged
+        assertEquals("i vjeter", service.perditeso(5L, perditeso(null)).pershkrimi());
+
+        // new value
+        assertEquals("i ri", service.perditeso(5L, perditeso("i ri")).pershkrimi());
+
+        // empty string clears it
+        assertNull(service.perditeso(5L, perditeso("")).pershkrimi());
+        assertNull(o.getPershkrimi());
+    }
+}

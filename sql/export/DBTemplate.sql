@@ -103,6 +103,28 @@ PRIMARY KEY CLUSTERED
 )WITH (STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
 ) ON [PRIMARY]
 GO
+/****** Object:  Table [dbo].[ofertat]    Script Date: 12/4/2026 ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[ofertat](
+	[id] [bigint] IDENTITY(1,1) NOT NULL,
+	[id_menaxherit] [bigint] NULL,
+	[id_klientit] [bigint] NULL,
+	[lokacioni] [nvarchar](255) NOT NULL,
+	[siperfaqja] [decimal](10, 2) NOT NULL,
+	[ambienti] [nvarchar](255) NULL,
+	[pagesa] [decimal](18, 2) NOT NULL,
+	[TVSH] [int] NULL,
+	[data_krijimit] [datetime2](0) NOT NULL,
+	[pershkrimi] [nvarchar](max) NULL,
+ CONSTRAINT [PK_ofertat] PRIMARY KEY CLUSTERED 
+(
+	[id] ASC
+)WITH (STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY] TEXTIMAGE_ON [PRIMARY]
+GO
 /****** Object:  Table [dbo].[prezenca_puntoreve]    Script Date: 11/29/2026 6:15:44 PM ******/
 SET ANSI_NULLS ON
 GO
@@ -430,6 +452,8 @@ ALTER TABLE [dbo].[njoftimet] ADD  DEFAULT ((0)) FOR [eshte_lexuar]
 GO
 ALTER TABLE [dbo].[njoftimet] ADD  DEFAULT (sysutcdatetime()) FOR [data_krijimit]
 GO
+ALTER TABLE [dbo].[ofertat] ADD  CONSTRAINT [DF_ofertat_data_krijimit]  DEFAULT (sysdatetime()) FOR [data_krijimit]
+GO
 ALTER TABLE [dbo].[prezenca_puntoreve] ADD  DEFAULT ('nv') FOR [statusi]
 GO
 ALTER TABLE [dbo].[prezenca_puntoreve] ADD  DEFAULT (sysdatetime()) FOR [data_krijimit]
@@ -473,6 +497,18 @@ GO
 ALTER TABLE [dbo].[njoftimet]  WITH CHECK ADD FOREIGN KEY([id_puntorit])
 REFERENCES [dbo].[puntori] ([id])
 ON DELETE CASCADE
+GO
+ALTER TABLE [dbo].[ofertat]  WITH CHECK ADD  CONSTRAINT [FK_ofertat_klienti] FOREIGN KEY([id_klientit])
+REFERENCES [dbo].[klienti] ([id])
+ON DELETE CASCADE
+GO
+ALTER TABLE [dbo].[ofertat] CHECK CONSTRAINT [FK_ofertat_klienti]
+GO
+ALTER TABLE [dbo].[ofertat]  WITH CHECK ADD  CONSTRAINT [FK_ofertat_menaxheri] FOREIGN KEY([id_menaxherit])
+REFERENCES [dbo].[menaxheri] ([id])
+ON DELETE CASCADE
+GO
+ALTER TABLE [dbo].[ofertat] CHECK CONSTRAINT [FK_ofertat_menaxheri]
 GO
 ALTER TABLE [dbo].[prezenca_puntoreve]  WITH CHECK ADD  CONSTRAINT [FK_Prezenca_Puntori] FOREIGN KEY([id_puntorit])
 REFERENCES [dbo].[puntori] ([id])

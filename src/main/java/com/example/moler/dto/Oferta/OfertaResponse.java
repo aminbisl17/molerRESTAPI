@@ -20,6 +20,7 @@ public record OfertaResponse(
         String lokacioni,
         BigDecimal siperfaqja,
         String ambienti,
+        String pershkrimi,
         BigDecimal pagesa,
         Integer tvsh,
         LocalDateTime dataKrijimit
@@ -40,6 +41,7 @@ public record OfertaResponse(
                 o.getLokacioni(),
                 o.getSiperfaqja(),
                 o.getAmbienti(),
+                o.getPershkrimi(),
                 o.getPagesa(),
                 o.getTvsh(),
                 o.getDataKrijimit()
