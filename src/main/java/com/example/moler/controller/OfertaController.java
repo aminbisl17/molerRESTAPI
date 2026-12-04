@@ -1,0 +1,57 @@
+package com.example.moler.controller;
+
+import com.example.moler.authentication.JwtUtil;
+import com.example.moler.dto.Oferta.KrijoOfertenRequest;
+import com.example.moler.dto.Oferta.OfertaResponse;
+import com.example.moler.dto.Oferta.PerditesoOfertenRequest;
+import com.example.moler.service.OfertaService;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+// Access is restricted to MENAXHER in SecurityConfig ("/ofertat/**");
+// every manager can see and edit the offers of every client
+@RestController
+@RequestMapping("/ofertat")
+public class OfertaController {
+
+    private final OfertaService ofertaService;
+    private final JwtUtil jwtUtil;
+
+    public OfertaController(OfertaService ofertaService, JwtUtil jwtUtil) {
+        this.ofertaService = ofertaService;
+        this.jwtUtil = jwtUtil;
+    }
+
+    // POST /ofertat — the creating manager comes from the JWT
+    @PostMapping
+    public ResponseEntity<OfertaResponse> krijo(
+            @RequestHeader("Authorization") String authorization,
+            @RequestBody KrijoOfertenRequest request) {
+
+        Long idMenaxherit = jwtUtil.extractId(authorization.substring(7));
+
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ofertaService.krijo(idMenaxherit, request));
+    }
+
+    // GET /ofertat/klienti/{idKlientit} — newest first
+    @GetMapping("/klienti/{idKlientit}")
+    public ResponseEntity<List<OfertaResponse>> ofertatEKlientit(
+            @PathVariable Long idKlientit) {
+
+        return ResponseEntity.ok(ofertaService.ofertatEKlientit(idKlientit));
+    }
+
+    // PUT /ofertat/{id} — partial update, may also change the client's phone number
+    @PutMapping("/{id}")
+    public ResponseEntity<OfertaResponse> perditeso(
+            @PathVariable Long id,
+            @RequestBody PerditesoOfertenRequest request) {
+
+        return ResponseEntity.ok(ofertaService.perditeso(id, request));
+    }
+}

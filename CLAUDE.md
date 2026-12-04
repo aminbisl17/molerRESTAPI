@@ -162,6 +162,15 @@ Access rules come from `SecurityConfig` **plus** extra role checks inside contro
 `POST /klienti`, `GET /klienti`, `GET /klienti/{id}`, `GET /klienti/{id}/projektet`, `PUT /klienti/{id}`, `DELETE /klienti/{id}` (fails if client has projects).
 Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, lokacioni, numri_i_telefonit)` — checked in service and mapped in `GlobalExceptionHandler`.
 
+### Offers — `OfertaController` `/ofertat` (M, any manager sees/edits any offer)
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/ofertat` | `{idKlientit, lokacioni, siperfaqja, ambienti?, pagesa, tvsh?}`; creator manager from JWT → 201 |
+| GET | `/ofertat/klienti/{idKlientit}` | client's offers, newest first (404 if client missing) |
+| PUT | `/ofertat/{id}` | partial: `numriITelefonit` (changes the **client's** phone, same rules as `PUT /klienti/{id}`, empty string removes), `lokacioni`, `siperfaqja`, `ambienti`, `pagesa`, `tvsh` |
+
+`OfertaResponse`: `id`, manager `emri/mbiemri`, `idKlientit`, client `emri/mbiemri/numriITelefonit`, `lokacioni`, `siperfaqja`, `ambienti`, `pagesa`, `tvsh`, `dataKrijimit`. `siperfaqja`/`pagesa` ≥ 0, max 2 decimals; `tvsh` ≥ 0 (meaning — percent or amount — not decided).
+
 ### Projects — `ProjektiController` `/projekti` (M)
 | Method | Path | Notes |
 |---|---|---|
@@ -222,6 +231,7 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 | `PrezencaPuntoreveDetajet` | `prezenca_puntoreve_detajet` | projects worked that day (cascade with attendance; project may be null) |
 | `Kerkesa` | `kerkesat` | puntori (not updatable), menaxheri, titulli, pershkrimi, statusi, pershkrimi_aprovimit, pershkrimi_anulimit; **decision dates set by DB trigger** |
 | `Njoftim` | `njoftimet` | exactly one of id_puntorit / id_menaxherit; tipi, titulli (≤100), mesazhi (≤500), data_json, eshte_lexuar, data_leximit |
+| `Oferta` | `ofertat` | price quote: FK `id_menaxherit`, `id_klientit` (both nullable, DB `ON DELETE CASCADE`), lokacioni, siperfaqja DECIMAL(10,2), ambienti, pagesa DECIMAL(18,2), `TVSH` INT, data_krijimit (DB default, read back via `@Generated`). Not yet in `TenantTemplate.sql` |
 | `PushToken` | `push_tokens` | expo_token (unique), platform, owner = one worker or one manager |
 
 Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) are filled by the DB — never set them from Java. Schema changes must be done in SQL Server by hand (and in every tenant schema). Migration scripts are kept in `sql/migrations/` (named `YYYY-MM-DD_<name>.sql`, re-runnable, not run automatically).
@@ -258,6 +268,7 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 - `GET /company/me` reads the legal rates from `dbo.tatimet` with JDBC (app login), not through the tenant connection, so it works even if a tenant user lacks `GRANT SELECT ON dbo.tatimet`. Tax **calculations** still read through the tenant connection and need that grant.
 - If `sql/migrations/2026-12-03_companyauth_normat.sql` (v0.2.13, removed in v0.2.15) was run, `dbo.companyauth` has unused columns `tvsh_perqindja`, `pensioni_puntori_perqindja`, `pensioni_punedhenesi_perqindja`; they can be dropped.
 - The enrollment code is returned in the API response (dev mode); production should send it via email/SMS.
+- `ofertat` is not in `db/TenantTemplate.sql` yet: new tenants don't get it (regenerate the template) and existing tenants need it created by hand/migration. Its FKs must reference `menaxheri` / `klienti` (not `menaxheret` / `klientet`).
 - `.vscode/` is gitignored.
 
 ---
@@ -265,6 +276,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.18** (2026-12-04) — Offers: new `Oferta` entity (`ofertat` table, must exist in each tenant schema), `OfertaRepository`, `OfertaService`, `OfertaController`. New endpoints (M): `POST /ofertat`, `GET /ofertat/klienti/{idKlientit}`, `PUT /ofertat/{id}` (can also change the client's phone). `SecurityConfig`: `/ofertat/**` → MENAXHER.
 
 - **v0.2.17** (2026-12-03) — Cleanup, no API change. Removed unused code: the tenant token (`JwtUtil.generateTenantToken` / `validateTenantToken`) and the `extractTenantKey` / `extractType` / `extractCode` extractors, `TenantService.getSchemaName`, unused derived queries in the Menaxheri, Puntori, Projekti, Prezenca, ProjektiDetajet, ProjektiMateriali and project-join repositories, and unused imports.
 

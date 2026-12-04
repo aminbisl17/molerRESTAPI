@@ -155,7 +155,9 @@ public class SecurityConfig {
                         "/notifications/**",
                         "/menaxheri/puntori/**",
                         "/projekti/**",
-                        "/klienti/**"
+                        "/klienti/**",
+                        "/ofertat",
+                        "/ofertat/**"
                 ).hasRole("MENAXHER")
 
                 // PUNTOR ENDPOINTS
