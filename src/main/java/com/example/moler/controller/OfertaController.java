@@ -2,6 +2,7 @@ package com.example.moler.controller;
 
 import com.example.moler.authentication.JwtUtil;
 import com.example.moler.dto.Oferta.KrijoOfertenRequest;
+import com.example.moler.dto.Oferta.NdryshoStatusinOfertesRequest;
 import com.example.moler.dto.Oferta.OfertaResponse;
 import com.example.moler.dto.Oferta.PerditesoOfertenRequest;
 import com.example.moler.service.OfertaService;
@@ -44,6 +45,30 @@ public class OfertaController {
             @PathVariable Long idKlientit) {
 
         return ResponseEntity.ok(ofertaService.ofertatEKlientit(idKlientit));
+    }
+
+    // GET /ofertat/projekti/{idProjektit} — all offers linked to a project, newest first
+    @GetMapping("/projekti/{idProjektit}")
+    public ResponseEntity<List<OfertaResponse>> ofertatEProjektit(
+            @PathVariable Long idProjektit) {
+
+        return ResponseEntity.ok(ofertaService.ofertatEProjektit(idProjektit));
+    }
+
+    // GET /ofertat/{id}
+    @GetMapping("/{id}")
+    public ResponseEntity<OfertaResponse> merr(@PathVariable Long id) {
+
+        return ResponseEntity.ok(ofertaService.merr(id));
+    }
+
+    // PATCH /ofertat/{id}/statusi — {statusi, pershkrimiAnulimit?}
+    @PatchMapping("/{id}/statusi")
+    public ResponseEntity<OfertaResponse> ndryshoStatusin(
+            @PathVariable Long id,
+            @RequestBody NdryshoStatusinOfertesRequest request) {
+
+        return ResponseEntity.ok(ofertaService.ndryshoStatusin(id, request));
     }
 
     // PUT /ofertat/{id} — partial update, may also change the client's phone number

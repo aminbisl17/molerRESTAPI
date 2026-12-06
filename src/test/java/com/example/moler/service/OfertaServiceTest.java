@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import com.example.moler.dto.Oferta.KrijoOfertenRequest;
+import com.example.moler.dto.Oferta.NdryshoStatusinOfertesRequest;
 import com.example.moler.dto.Oferta.OfertaResponse;
 import com.example.moler.dto.Oferta.PerditesoOfertenRequest;
 import com.example.moler.exception.ResourceNotFoundException;
@@ -13,6 +14,7 @@ import com.example.moler.model.klienti;
 import com.example.moler.model.menaxheri;
 import com.example.moler.repository.MenaxheriRepository;
 import com.example.moler.repository.OfertaRepository;
+import com.example.moler.repository.ProjektiRepository;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,9 +28,10 @@ class OfertaServiceTest {
     private final OfertaRepository ofertaRepository = mock(OfertaRepository.class);
     private final MenaxheriRepository menaxheriRepository = mock(MenaxheriRepository.class);
     private final KlientiService klientiService = mock(KlientiService.class);
+    private final ProjektiRepository projektiRepository = mock(ProjektiRepository.class);
 
-    private final OfertaService service =
-            new OfertaService(ofertaRepository, menaxheriRepository, klientiService);
+    private final OfertaService service = new OfertaService(
+            ofertaRepository, menaxheriRepository, klientiService, projektiRepository);
 
     @BeforeEach
     void setUp() {
@@ -42,11 +45,12 @@ class OfertaServiceTest {
     private KrijoOfertenRequest krijo(String pershkrimi) {
         return new KrijoOfertenRequest(
                 2L, "Prishtine", new BigDecimal("150.5"), "Dhoma",
-                pershkrimi, new BigDecimal("1200"), 18);
+                pershkrimi, new BigDecimal("1200"), 18, null, null, null);
     }
 
     private PerditesoOfertenRequest perditeso(String pershkrimi) {
-        return new PerditesoOfertenRequest(null, null, null, null, pershkrimi, null, null);
+        return new PerditesoOfertenRequest(
+                null, null, null, null, pershkrimi, null, null, null, null, null, null);
     }
 
     @Test
@@ -99,5 +103,40 @@ class OfertaServiceTest {
 
         assertThrows(ResourceNotFoundException.class, () -> service.fshi(9L));
         verify(ofertaRepository, never()).delete(any(Oferta.class));
+    }
+
+    @Test
+    void krijo_statusiDefaultDraft() {
+        assertEquals("d", service.krijo(1L, krijo(null)).statusi());
+    }
+
+    @Test
+    void krijo_statusiPranuar_400() {
+        KrijoOfertenRequest r = new KrijoOfertenRequest(
+                2L, "Prishtine", BigDecimal.ONE, null, null, BigDecimal.TEN, null, null, null, "a");
+
+        assertThrows(IllegalArgumentException.class, () -> service.krijo(1L, r));
+    }
+
+    @Test
+    void ndryshoStatusin_refuzuar_ruanArsyen_tjeterFshin() {
+        Oferta o = new Oferta();
+        when(ofertaRepository.findWithDetajetById(5L)).thenReturn(Optional.of(o));
+
+        OfertaResponse r = service.ndryshoStatusin(5L,
+                new NdryshoStatusinOfertesRequest("R", "  shume shtrenjte "));
+        assertEquals("r", r.statusi());
+        assertEquals("shume shtrenjte", r.pershkrimiAnulimit());
+
+        r = service.ndryshoStatusin(5L, new NdryshoStatusinOfertesRequest("a", "injorohet"));
+        assertEquals("a", r.statusi());
+        assertNull(r.pershkrimiAnulimit());
+    }
+
+    @Test
+    void ndryshoStatusin_statusiPavlefshem_400() {
+        assertThrows(IllegalArgumentException.class,
+                () -> service.ndryshoStatusin(5L, new NdryshoStatusinOfertesRequest("x", null)));
+        verify(ofertaRepository, never()).saveAndFlush(any(Oferta.class));
     }
 }

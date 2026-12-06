@@ -165,12 +165,15 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 ### Offers — `OfertaController` `/ofertat` (M, any manager sees/edits any offer)
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/ofertat` | `{idKlientit, lokacioni, siperfaqja, ambienti?, pershkrimi?, pagesa, tvsh?}`; creator manager from JWT → 201 |
+| POST | `/ofertat` | `{idKlientit, lokacioni, siperfaqja, ambienti?, pershkrimi?, pagesa, tvsh?, idProjektit?, dataSkadimit?, statusi?}`; `statusi` only `d` (default) or `s`; creator manager from JWT → 201 |
 | GET | `/ofertat/klienti/{idKlientit}` | client's offers, newest first (404 if client missing) |
-| PUT | `/ofertat/{id}` | partial: `numriITelefonit` (changes the **client's** phone, same rules as `PUT /klienti/{id}`, empty string removes), `lokacioni`, `siperfaqja`, `ambienti`, `pershkrimi`, `pagesa`, `tvsh`. Null = unchanged; `""` clears `ambienti` / `pershkrimi` |
+| GET | `/ofertat/projekti/{idProjektit}` | offers linked to a project, newest first (404 if project missing) |
+| GET | `/ofertat/{id}` | one offer |
+| PUT | `/ofertat/{id}` | partial: `numriITelefonit` (changes the **client's** phone, same rules as `PUT /klienti/{id}`, empty string removes), `lokacioni`, `siperfaqja`, `ambienti`, `pershkrimi`, `pagesa`, `tvsh`, `idProjektit` (`hiqProjektin: true` removes the link), `dataSkadimit` (`hiqDataSkadimit: true` removes it). Null = unchanged; `""` clears `ambienti` / `pershkrimi`. Status is not changed here |
+| PATCH | `/ofertat/{id}/statusi` | `{statusi, pershkrimiAnulimit?}`: any of `d`/`s`/`a`/`r`/`e` (also back to draft). Reason kept only for `r`, cleared otherwise |
 | DELETE | `/ofertat/{id}` | → 204; 404 if the offer doesn't exist. The client is not touched |
 
-`OfertaResponse`: `id`, manager `emri/mbiemri`, `idKlientit`, client `emri/mbiemri/numriITelefonit`, `lokacioni`, `siperfaqja`, `ambienti`, `pershkrimi`, `pagesa`, `tvsh`, `dataKrijimit`. `siperfaqja`/`pagesa` ≥ 0, max 2 decimals; `tvsh` ≥ 0 (meaning — percent or amount — not decided).
+`OfertaResponse`: `id`, manager `emri/mbiemri`, `idKlientit`, client `emri/mbiemri/numriITelefonit`, `idProjektit`, `emriProjektit`, `lokacioni`, `siperfaqja`, `ambienti`, `pershkrimi`, `pagesa`, `tvsh`, `statusi`, `dataSkadimit`, `dataPranimit`, `dataAnulimit`, `pershkrimiAnulimit`, `dataKrijimit`. A linked project must belong to the offer's client (else 400); many offers can share a project. `siperfaqja`/`pagesa` ≥ 0, max 2 decimals; `tvsh` ≥ 0 (meaning — percent or amount — not decided).
 
 ### Projects — `ProjektiController` `/projekti` (M)
 | Method | Path | Notes |
@@ -232,7 +235,7 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 | `PrezencaPuntoreveDetajet` | `prezenca_puntoreve_detajet` | projects worked that day (cascade with attendance; project may be null) |
 | `Kerkesa` | `kerkesat` | puntori (not updatable), menaxheri, titulli, pershkrimi, statusi, pershkrimi_aprovimit, pershkrimi_anulimit; **decision dates set by DB trigger** |
 | `Njoftim` | `njoftimet` | exactly one of id_puntorit / id_menaxherit; tipi, titulli (≤100), mesazhi (≤500), data_json, eshte_lexuar, data_leximit |
-| `Oferta` | `ofertat` | price quote: FK `id_menaxherit`, `id_klientit` (both nullable, DB `ON DELETE CASCADE`), lokacioni, siperfaqja DECIMAL(10,2), ambienti, pershkrimi NVARCHAR(MAX) (optional, no length limit), pagesa DECIMAL(18,2), `TVSH` INT, data_krijimit (DB default, read back via `@Generated`). In `TenantTemplate.sql`; existing tenants: `sql/migrations/2026-12-04_ofertat.sql` |
+| `Oferta` | `ofertat` | price quote: FK `id_menaxherit`, `id_klientit` (both nullable, DB `ON DELETE CASCADE`), lokacioni, siperfaqja DECIMAL(10,2), ambienti, pershkrimi NVARCHAR(MAX) (optional, no length limit), pagesa DECIMAL(18,2), `TVSH` INT, data_krijimit (DB default, read back via `@Generated`), `id_projektit` (nullable FK → `projekti`, `ON DELETE SET NULL`), `statusi` CHAR(1) default `d` (CK: `d`/`s`/`a`/`r`/`e`), `data_skadimit`, `data_pranimit` / `data_anulimit` (**set by trigger `TR_ofertat_statusi_dates`** when statusi becomes `a` / `r`, cleared when it leaves; read back via `@Generated` on insert+update), `pershkrimi_anulimit` NVARCHAR(MAX). Base table in `TenantTemplate.sql`; existing tenants: `sql/migrations/2026-12-04_ofertat.sql`, then `2026-12-06_ofertat_statusi_projekti.sql` (**not in the template yet: re-export it**) |
 | `PushToken` | `push_tokens` | expo_token (unique), platform, owner = one worker or one manager |
 
 Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) are filled by the DB — never set them from Java. Schema changes must be done in SQL Server by hand (and in every tenant schema). Migration scripts are kept in `sql/migrations/` (named `YYYY-MM-DD_<name>.sql`, re-runnable, not run automatically).
@@ -249,6 +252,7 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 | `prezenca.statusi` | `nv` not verified, `v` verified, `c` cancelled |
 | `prezenca.lloji_orarit` | `f` full day (1 day, full wage), `h` half day (0.5 day, half wage) |
 | `kerkesa.statusi` | `w` waiting, `a` approved, `d` declined |
+| `ofertat.statusi` | `d` draft (default), `s` sent, `a` accepted, `r` rejected, `e` expired |
 | `push_tokens.platform` | `a` android, `i` ios |
 | `njoftim.tipi` | `prezenca_e_re`, `prezenca_verifikuar`, `prezenca_anuluar`, `prezenca_fshire`, `kerkesa_e_re`, `kerkesa_e_aprovuar`, `kerkesa_e_refuzuar`, `puntori_perditesuar`; `null` = manual message |
 
@@ -277,6 +281,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.20** (2026-12-06) — Offers get a project link, status and dates. **Run `sql/migrations/2026-12-06_ofertat_statusi_projekti.sql` (all schemas) before deploying**: adds `id_projektit` (nullable FK → `projekti`, `ON DELETE SET NULL`, not unique), `statusi` CHAR(1) default `d` (CK `d`/`s`/`a`/`r`/`e`), `data_skadimit`, `data_pranimit`, `data_anulimit`, `pershkrimi_anulimit`, and trigger `TR_ofertat_statusi_dates` (fills `data_pranimit` on `a`, `data_anulimit` on `r`). `Oferta` entity updated (trigger dates read back via `@Generated`). `POST /ofertat` accepts `idProjektit`, `dataSkadimit`, `statusi` (`d`/`s`); `PUT /ofertat/{id}` accepts `idProjektit`/`hiqProjektin`, `dataSkadimit`/`hiqDataSkadimit`. New: `GET /ofertat/{id}`, `GET /ofertat/projekti/{idProjektit}`, `PATCH /ofertat/{id}/statusi`. `OfertaResponse` adds project, status and date fields (additive). Linked project must belong to the offer's client. Template not re-exported yet.
 
 - **v0.2.19** (2026-12-04) — Offers get `pershkrimi` (NVARCHAR(MAX), optional): `Oferta` entity, `POST /ofertat` and `PUT /ofertat/{id}` accept it (PUT: null = unchanged, `""` clears), `OfertaResponse` returns it (additive). `ofertat` (with `pershkrimi` and FKs to `menaxheri` / `klienti`) added to `db/TenantTemplate.sql` via the SSMS export, so new tenants get it. New migration `sql/migrations/2026-12-04_ofertat.sql` for existing tenants (table, `pershkrimi`, missing FKs). Added `OfertaServiceTest`.
 

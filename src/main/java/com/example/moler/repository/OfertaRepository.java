@@ -12,11 +12,14 @@ import java.util.Optional;
 @Repository
 public interface OfertaRepository extends JpaRepository<Oferta, Long> {
 
-    // Manager and client are loaded in the same query for the response
+    // Manager, client and project are loaded in the same query for the response
 
-    @EntityGraph(attributePaths = {"menaxheri", "klienti"})
+    @EntityGraph(attributePaths = {"menaxheri", "klienti", "projekti"})
     List<Oferta> findByKlienti_IdOrderByDataKrijimitDesc(Long idKlientit);
 
-    @EntityGraph(attributePaths = {"menaxheri", "klienti"})
+    @EntityGraph(attributePaths = {"menaxheri", "klienti", "projekti"})
+    List<Oferta> findByProjekti_IdOrderByDataKrijimitDesc(Long idProjektit);
+
+    @EntityGraph(attributePaths = {"menaxheri", "klienti", "projekti"})
     Optional<Oferta> findWithDetajetById(Long id);
 }
