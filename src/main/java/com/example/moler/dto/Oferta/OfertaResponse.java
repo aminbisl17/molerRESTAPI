@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 // Manager / client / project fields are null if they are not set.
 // numriITelefonitKlientit is null when the client has no phone number.
 // dataPranimit / dataAnulimit are set by the DB when statusi becomes "a" / "r".
+// linkUrl is the public link for the client (null until POST /ofertat/{id}/link).
 public record OfertaResponse(
         Long id,
         String emriMenaxherit,
@@ -32,10 +33,16 @@ public record OfertaResponse(
         LocalDateTime dataPranimit,
         LocalDateTime dataAnulimit,
         String pershkrimiAnulimit,
-        LocalDateTime dataKrijimit
+        LocalDateTime dataKrijimit,
+        String linkUrl,
+        LocalDateTime dataShikimit
 ) {
 
     public static OfertaResponse from(Oferta o) {
+        return from(o, null);
+    }
+
+    public static OfertaResponse from(Oferta o, String linkUrl) {
         menaxheri m = o.getMenaxheri();
         klienti k = o.getKlienti();
         projekti p = o.getProjekti();
@@ -61,7 +68,9 @@ public record OfertaResponse(
                 o.getDataPranimit(),
                 o.getDataAnulimit(),
                 o.getPershkrimiAnulimit(),
-                o.getDataKrijimit()
+                o.getDataKrijimit(),
+                linkUrl,
+                o.getDataShikimit()
         );
     }
 }

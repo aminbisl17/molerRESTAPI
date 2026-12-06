@@ -1,7 +1,9 @@
 package com.example.moler.controller;
 
 import com.example.moler.authentication.JwtUtil;
+import com.example.moler.dto.Oferta.KrijoLinkunRequest;
 import com.example.moler.dto.Oferta.KrijoOfertenRequest;
+import com.example.moler.dto.Oferta.LinkuOfertesResponse;
 import com.example.moler.dto.Oferta.NdryshoStatusinOfertesRequest;
 import com.example.moler.dto.Oferta.OfertaResponse;
 import com.example.moler.dto.Oferta.PerditesoOfertenRequest;
@@ -69,6 +71,15 @@ public class OfertaController {
             @RequestBody NdryshoStatusinOfertesRequest request) {
 
         return ResponseEntity.ok(ofertaService.ndryshoStatusin(id, request));
+    }
+
+    // POST /ofertat/{id}/link — public link for the client; {rigjenero?: true} makes a new one
+    @PostMapping("/{id}/link")
+    public ResponseEntity<LinkuOfertesResponse> link(
+            @PathVariable Long id,
+            @RequestBody(required = false) KrijoLinkunRequest request) {
+
+        return ResponseEntity.ok(ofertaService.krijoLinkun(id, request));
     }
 
     // PUT /ofertat/{id} — partial update, may also change the client's phone number

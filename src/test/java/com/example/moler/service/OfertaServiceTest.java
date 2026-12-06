@@ -2,6 +2,7 @@ package com.example.moler.service;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
 
 import com.example.moler.dto.Oferta.KrijoOfertenRequest;
@@ -15,6 +16,12 @@ import com.example.moler.model.menaxheri;
 import com.example.moler.repository.MenaxheriRepository;
 import com.example.moler.repository.OfertaRepository;
 import com.example.moler.repository.ProjektiRepository;
+import com.example.moler.configuration.TenantContext;
+import com.example.moler.dto.Oferta.KrijoLinkunRequest;
+import com.example.moler.dto.Oferta.LinkuOfertesResponse;
+import com.example.moler.publik.OfertaLinkuRegjistri;
+import org.junit.jupiter.api.AfterEach;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,8 +37,11 @@ class OfertaServiceTest {
     private final KlientiService klientiService = mock(KlientiService.class);
     private final ProjektiRepository projektiRepository = mock(ProjektiRepository.class);
 
+    private final OfertaLinkuRegjistri linkuRegjistri = mock(OfertaLinkuRegjistri.class);
+
     private final OfertaService service = new OfertaService(
-            ofertaRepository, menaxheriRepository, klientiService, projektiRepository);
+            ofertaRepository, menaxheriRepository, klientiService, projektiRepository,
+            linkuRegjistri, "https://moler.test/");
 
     @BeforeEach
     void setUp() {
@@ -138,5 +148,64 @@ class OfertaServiceTest {
         assertThrows(IllegalArgumentException.class,
                 () -> service.ndryshoStatusin(5L, new NdryshoStatusinOfertesRequest("x", null)));
         verify(ofertaRepository, never()).saveAndFlush(any(Oferta.class));
+    }
+
+    // --- Public link ---
+
+    private Oferta ofertaMeId(long id, String statusi) {
+        Oferta o = new Oferta();
+        ReflectionTestUtils.setField(o, "id", id);
+        o.setStatusi(statusi);
+        when(ofertaRepository.findWithDetajetById(id)).thenReturn(Optional.of(o));
+        return o;
+    }
+
+    @AfterEach
+    void pastroTenantin() {
+        TenantContext.clear();
+    }
+
+    @Test
+    void krijoLinkun_tokenIRi_draftBehetDerguar() {
+        TenantContext.setTenantId(7L);
+        Oferta o = ofertaMeId(5L, "d");
+
+        LinkuOfertesResponse r = service.krijoLinkun(5L, null);
+
+        assertNotNull(r.token());
+        assertTrue(r.token().matches("[A-Za-z0-9_-]{43}"));
+        assertEquals("https://moler.test/oferta/" + r.token(), r.url());
+        assertEquals(r.url(), r.oferta().linkUrl());
+        assertEquals("s", o.getStatusi());
+        assertNotNull(o.getDataKrijimitLinkut());
+        verify(linkuRegjistri).shto(r.token(), 7L, 5L);
+    }
+
+    @Test
+    void krijoLinkun_idempotent_ktheTeNjejtinToken() {
+        TenantContext.setTenantId(7L);
+        Oferta o = ofertaMeId(5L, "a");
+        o.setLinkToken("A".repeat(43));
+
+        LinkuOfertesResponse r = service.krijoLinkun(5L, new KrijoLinkunRequest(false));
+
+        assertEquals("A".repeat(43), r.token());
+        assertEquals("a", o.getStatusi()); // a/r/e keep their status
+        verify(linkuRegjistri, never()).shto(any(), anyLong(), anyLong());
+        verify(linkuRegjistri).sigurohu("A".repeat(43), 7L, 5L);
+    }
+
+    @Test
+    void krijoLinkun_rigjenero_tokenIRi_iVjetriFshihet() {
+        TenantContext.setTenantId(7L);
+        Oferta o = ofertaMeId(5L, "s");
+        o.setLinkToken("A".repeat(43));
+
+        LinkuOfertesResponse r = service.krijoLinkun(5L, new KrijoLinkunRequest(true));
+
+        assertNotEquals("A".repeat(43), r.token());
+        verify(linkuRegjistri).shto(r.token(), 7L, 5L);
+        // no transaction in this test: runs right away
+        verify(linkuRegjistri).fshi("A".repeat(43));
     }
 }

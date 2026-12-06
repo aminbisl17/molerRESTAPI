@@ -1,7 +1,10 @@
 package com.example.moler.service;
 
 import com.example.moler.dto.Klienti.UpdateKlientiRequest;
+import com.example.moler.configuration.TenantContext;
+import com.example.moler.dto.Oferta.KrijoLinkunRequest;
 import com.example.moler.dto.Oferta.KrijoOfertenRequest;
+import com.example.moler.dto.Oferta.LinkuOfertesResponse;
 import com.example.moler.dto.Oferta.NdryshoStatusinOfertesRequest;
 import com.example.moler.dto.Oferta.OfertaResponse;
 import com.example.moler.dto.Oferta.PerditesoOfertenRequest;
@@ -13,6 +16,12 @@ import com.example.moler.model.projekti;
 import com.example.moler.repository.MenaxheriRepository;
 import com.example.moler.repository.OfertaRepository;
 import com.example.moler.repository.ProjektiRepository;
+import com.example.moler.publik.OfertaLinkuRegjistri;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 
 /**
@@ -33,17 +43,26 @@ public class OfertaService {
     private final MenaxheriRepository menaxheriRepository;
     private final KlientiService klientiService;
     private final ProjektiRepository projektiRepository;
+    private final OfertaLinkuRegjistri linkuRegjistri;
+
+    // app.public-base-url, e.g. https://moleri.example.com (no trailing slash needed).
+    // Empty = use the host of the current request.
+    private final String publicBaseUrl;
 
     public OfertaService(
             OfertaRepository ofertaRepository,
             MenaxheriRepository menaxheriRepository,
             KlientiService klientiService,
-            ProjektiRepository projektiRepository
+            ProjektiRepository projektiRepository,
+            OfertaLinkuRegjistri linkuRegjistri,
+            @Value("${app.public-base-url:}") String publicBaseUrl
     ) {
         this.ofertaRepository = ofertaRepository;
         this.menaxheriRepository = menaxheriRepository;
         this.klientiService = klientiService;
         this.projektiRepository = projektiRepository;
+        this.linkuRegjistri = linkuRegjistri;
+        this.publicBaseUrl = publicBaseUrl == null ? "" : publicBaseUrl.trim();
     }
 
     @Transactional
@@ -83,7 +102,7 @@ public class OfertaService {
         }
 
         // Flush so constraint errors surface here; data_krijimit is read back from the DB
-        return OfertaResponse.from(ofertaRepository.saveAndFlush(o));
+        return toResponse(ofertaRepository.saveAndFlush(o));
     }
 
     @Transactional(readOnly = true)
@@ -93,7 +112,7 @@ public class OfertaService {
 
         return ofertaRepository.findByKlienti_IdOrderByDataKrijimitDesc(idKlientit)
                 .stream()
-                .map(OfertaResponse::from)
+                .map(this::toResponse)
                 .toList();
     }
 
@@ -108,13 +127,13 @@ public class OfertaService {
 
         return ofertaRepository.findByProjekti_IdOrderByDataKrijimitDesc(idProjektit)
                 .stream()
-                .map(OfertaResponse::from)
+                .map(this::toResponse)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public OfertaResponse merr(Long id) {
-        return OfertaResponse.from(findOferta(id));
+        return toResponse(findOferta(id));
     }
 
     // Any status can be set (also back to draft, to fix mistakes). The DB trigger
@@ -145,7 +164,7 @@ public class OfertaService {
         );
 
         // data_pranimit / data_anulimit are read back after the update (@Generated)
-        return OfertaResponse.from(ofertaRepository.saveAndFlush(o));
+        return toResponse(ofertaRepository.saveAndFlush(o));
     }
 
     @Transactional
@@ -201,7 +220,7 @@ public class OfertaService {
         o.setProjekti(projekti);
         o.setDataSkadimit(dataSkadimit);
 
-        return OfertaResponse.from(ofertaRepository.saveAndFlush(o));
+        return toResponse(ofertaRepository.saveAndFlush(o));
     }
 
     @Transactional
@@ -214,6 +233,103 @@ public class OfertaService {
 
         ofertaRepository.delete(o);
         ofertaRepository.flush();
+
+        // The public link stops working with the offer (a leftover row would
+        // only give 404 anyway, since no offer has that token)
+        if (o.getLinkToken() != null) {
+            Long tenantId = TenantContext.getTenantId();
+            pasCommit(() -> linkuRegjistri.fshiPerOferten(tenantId, id));
+        }
+    }
+
+    /**
+     * Public link for the client. Same token on every call (idempotent), unless
+     * rigjenero = true: then a new token is made and the old link stops working.
+     * A draft becomes sent (s); a/r/e offers keep their status (the client can
+     * still see the final state).
+     */
+    @Transactional
+    public LinkuOfertesResponse krijoLinkun(Long id, KrijoLinkunRequest request) {
+
+        Oferta o = findOferta(id);
+        Long tenantId = TenantContext.getTenantId();
+
+        if (tenantId == null) {
+            throw new IllegalStateException("Tenant is not set");
+        }
+
+        boolean rigjenero = request != null && Boolean.TRUE.equals(request.rigjenero());
+        String iVjetri = o.getLinkToken();
+
+        if (iVjetri == null || rigjenero) {
+
+            String token = OfertaLinkuRegjistri.tokenIRi();
+
+            // Own connection, committed now: if this transaction fails the row
+            // points to no offer and the token just gives 404
+            linkuRegjistri.shto(token, tenantId, o.getId());
+
+            o.setLinkToken(token);
+            o.setDataKrijimitLinkut(LocalDateTime.now(ZoneId.of("Europe/Skopje")));
+
+            if (iVjetri != null) {
+                pasCommit(() -> linkuRegjistri.fshi(iVjetri));
+            }
+
+        } else {
+            linkuRegjistri.sigurohu(iVjetri, tenantId, o.getId());
+        }
+
+        if (Oferta.STATUSI_DRAFT.equals(o.getStatusi())) {
+            o.setStatusi(Oferta.STATUSI_DERGUAR);
+        }
+
+        Oferta ruajtur = ofertaRepository.saveAndFlush(o);
+        String url = linkUrl(ruajtur);
+
+        return new LinkuOfertesResponse(url, ruajtur.getLinkToken(), OfertaResponse.from(ruajtur, url));
+    }
+
+    private void pasCommit(Runnable veprimi) {
+
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            veprimi.run();
+            return;
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                veprimi.run();
+            }
+        });
+    }
+
+    private OfertaResponse toResponse(Oferta o) {
+        return OfertaResponse.from(o, linkUrl(o));
+    }
+
+    private String linkUrl(Oferta o) {
+
+        if (o.getLinkToken() == null) {
+            return null;
+        }
+
+        String baza = publicBaseUrl;
+
+        if (baza.isEmpty()) {
+            try {
+                baza = ServletUriComponentsBuilder.fromCurrentContextPath().build().toUriString();
+            } catch (IllegalStateException e) {
+                return null; // no request (e.g. tests)
+            }
+        }
+
+        if (baza.endsWith("/")) {
+            baza = baza.substring(0, baza.length() - 1);
+        }
+
+        return baza + "/oferta/" + o.getLinkToken();
     }
 
     private Oferta findOferta(Long id) {

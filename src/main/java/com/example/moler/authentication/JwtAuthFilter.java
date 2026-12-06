@@ -60,6 +60,12 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         return;
     }
 
+        // Public offer link: no JWT; a stray Authorization header is ignored
+        if (com.example.moler.publik.PublicOfertaPaths.isPublic(request.getRequestURI())) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+
         // Skip WebSocket requests
         if (request.getRequestURI().startsWith("/ws")) {
             filterChain.doFilter(request, response);

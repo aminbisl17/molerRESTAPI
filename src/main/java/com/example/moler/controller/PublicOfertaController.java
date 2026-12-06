@@ -1,0 +1,74 @@
+package com.example.moler.controller;
+
+import com.example.moler.dto.Oferta.PublicOfertaResponse;
+import com.example.moler.dto.Oferta.RefuzoOfertenPublicRequest;
+import com.example.moler.publik.PublicOfertaPages;
+import com.example.moler.service.PublicOfertaService;
+
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+/**
+ * Public offer link for the client (no account, no JWT, no X-Tenant-ID).
+ * TenantFilter has already resolved the tenant from the token (unknown token -> 404 there);
+ * PublicRateLimitFilter limits per IP. Permitted in SecurityConfig.
+ */
+@RestController
+public class PublicOfertaController {
+
+    private static final MediaType HTML = new MediaType("text", "html", java.nio.charset.StandardCharsets.UTF_8);
+
+    private final PublicOfertaService publicOfertaService;
+
+    public PublicOfertaController(PublicOfertaService publicOfertaService) {
+        this.publicOfertaService = publicOfertaService;
+    }
+
+    // GET /oferta/{token} — the page; it loads the offer from the JSON endpoint below
+    @GetMapping("/oferta/{token}")
+    public ResponseEntity<String> faqja(@PathVariable String token, HttpServletResponse response) {
+
+        PublicOfertaPages.headers(response);
+
+        boolean ekziston = publicOfertaService.ekziston(token);
+
+        return ResponseEntity.status(ekziston ? HttpStatus.OK : HttpStatus.NOT_FOUND)
+                .contentType(HTML)
+                .body(ekziston ? PublicOfertaPages.oferta() : PublicOfertaPages.notFound());
+    }
+
+    // GET /public/oferta/{token}
+    @GetMapping("/public/oferta/{token}")
+    public ResponseEntity<PublicOfertaResponse> merr(@PathVariable String token, HttpServletResponse response) {
+
+        PublicOfertaPages.headers(response);
+
+        return ResponseEntity.ok(publicOfertaService.merr(token));
+    }
+
+    // POST /public/oferta/{token}/prano
+    @PostMapping("/public/oferta/{token}/prano")
+    public ResponseEntity<PublicOfertaResponse> prano(@PathVariable String token, HttpServletResponse response) {
+
+        PublicOfertaPages.headers(response);
+
+        return ResponseEntity.ok(publicOfertaService.prano(token));
+    }
+
+    // POST /public/oferta/{token}/refuzo — {pershkrimiAnulimit?}
+    @PostMapping("/public/oferta/{token}/refuzo")
+    public ResponseEntity<PublicOfertaResponse> refuzo(
+            @PathVariable String token,
+            @RequestBody(required = false) RefuzoOfertenPublicRequest request,
+            HttpServletResponse response) {
+
+        PublicOfertaPages.headers(response);
+
+        return ResponseEntity.ok(publicOfertaService.refuzo(
+                token, request == null ? null : request.pershkrimiAnulimit()));
+    }
+}

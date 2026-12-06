@@ -23,6 +23,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 
 import com.example.moler.authentication.JwtAuthFilter;
 import com.example.moler.authentication.TenantFilter;
+import com.example.moler.publik.PublicRateLimitFilter;
 
 @Configuration
 public class SecurityConfig {
@@ -62,6 +63,18 @@ public class SecurityConfig {
             JwtAuthFilter filter
     ) {
         FilterRegistrationBean<JwtAuthFilter> registration =
+                new FilterRegistrationBean<>(filter);
+
+        registration.setEnabled(false);
+
+        return registration;
+    }
+
+    @Bean
+    public FilterRegistrationBean<PublicRateLimitFilter> publicRateLimitReg(
+            PublicRateLimitFilter filter
+    ) {
+        FilterRegistrationBean<PublicRateLimitFilter> registration =
                 new FilterRegistrationBean<>(filter);
 
         registration.setEnabled(false);
@@ -117,7 +130,8 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             JwtAuthFilter jwtAuthFilter,
-            TenantFilter tenantFilter
+            TenantFilter tenantFilter,
+            PublicRateLimitFilter publicRateLimitFilter
     ) throws Exception {
 
         http
@@ -137,6 +151,10 @@ public class SecurityConfig {
 
         // PUNTOR AUTH
         "/puntori/login",
+
+        // PUBLIC OFFER LINK (client, no account): the token resolves the tenant
+        "/oferta/*",
+        "/public/oferta/**",
 
         // Spring's error page: unhandled exceptions are forwarded here without
         // the JWT auth, so without this every 500 would show up as 403
@@ -201,6 +219,12 @@ public class SecurityConfig {
             .addFilterBefore(
                     tenantFilter,
                     JwtAuthFilter.class
+            )
+
+            // Per-IP limit on the public offer link, before the tenant lookup
+            .addFilterBefore(
+                    publicRateLimitFilter,
+                    TenantFilter.class
             );
 
         return http.build();

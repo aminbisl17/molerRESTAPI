@@ -11,6 +11,10 @@ public class TenantContext {
     private static final ThreadLocal<String> CURRENT_TENANT_KEY =
             new ThreadLocal<>();
 
+    // dbo.tenants.name (company name)
+    private static final ThreadLocal<String> CURRENT_TENANT_NAME =
+            new ThreadLocal<>();
+
     // Company tax flags from dbo.companyauth (false when not set)
     private static final ThreadLocal<Boolean> TVSH_ENABLED =
             new ThreadLocal<>();
@@ -63,7 +67,16 @@ public class TenantContext {
         return CURRENT_TENANT_KEY.get();
     }
 
+    public static void setTenantName(String tenantName) {
+        CURRENT_TENANT_NAME.set(tenantName);
+    }
+
+    public static String getTenantName() {
+        return CURRENT_TENANT_NAME.get();
+    }
+
     public static void clear() {
+        CURRENT_TENANT_NAME.remove();
         CURRENT_TENANT.remove();
         CURRENT_TENANT_ID.remove();
         CURRENT_TENANT_KEY.remove();

@@ -598,6 +598,22 @@ public TenantInfo findByKey(String tenantKey) {
     );
 }
     // --------------------------------------------------
+    // FIND TENANT BY PUBLIC OFFER LINK TOKEN (dbo.oferta_linket)
+    // --------------------------------------------------
+
+    /** Tenant of a public offer link, or null if the token is unknown. */
+    public TenantInfo findByOfertaLinkToken(String token) {
+
+        List<TenantInfo> rows = jdbcTemplate.query(
+                TENANT_SELECT + "INNER JOIN dbo.oferta_linket l ON l.tenant_id = t.id WHERE l.token = ?",
+                TENANT_MAPPER,
+                token
+        );
+
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    // --------------------------------------------------
     // FIND TENANT BY DOMAIN
     // --------------------------------------------------
 
@@ -713,6 +729,13 @@ public TenantInfo findByKey(String tenantKey) {
                         INNER JOIN dbo.companyauth a ON a.Id = c.CompanyAuthId
                         WHERE a.TenantId = ?
                         """)) {
+                    ps.setLong(1, tenantId);
+                    ps.executeUpdate();
+                }
+
+                try (PreparedStatement ps = con.prepareStatement(
+                        "IF OBJECT_ID(N'dbo.oferta_linket', N'U') IS NOT NULL "
+                                + "DELETE FROM dbo.oferta_linket WHERE tenant_id = ?")) {
                     ps.setLong(1, tenantId);
                     ps.executeUpdate();
                 }

@@ -15,6 +15,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import com.example.moler.configuration.TenantContext;
 import com.example.moler.dto.TenantInfo;
+import com.example.moler.publik.PublicOfertaPages;
+import com.example.moler.publik.PublicOfertaPaths;
 import com.example.moler.service.TenantService;
 
 @Component
@@ -45,6 +47,28 @@ public class TenantFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
 
         TenantInfo tenant;
+
+        // Public offer link: the token in the path decides the tenant.
+        // Unknown token or inactive tenant -> the same 404 (reveals nothing).
+        if (PublicOfertaPaths.isPublic(request.getRequestURI())) {
+
+            String path = request.getRequestURI();
+            String token = PublicOfertaPaths.token(path);
+
+            try {
+                tenant = token == null ? null : tenantService.findByOfertaLinkToken(token);
+            } catch (Exception e) {
+                tenant = null;
+            }
+
+            if (tenant == null || !tenant.active()) {
+                PublicOfertaPages.writeNotFound(response, PublicOfertaPaths.isHtml(path));
+                return;
+            }
+
+            runWithTenant(tenant, request, response, chain);
+            return;
+        }
 
         try {
 
@@ -108,11 +132,22 @@ public class TenantFilter extends OncePerRequestFilter {
             return;
         }
 
+        runWithTenant(tenant, request, response, chain);
+    }
+
+    private void runWithTenant(
+            TenantInfo tenant,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            FilterChain chain)
+            throws ServletException, IOException {
+
         try {
 
             TenantContext.setTenant(tenant.schemaName());
             TenantContext.setTenantId(tenant.id());
             TenantContext.setTenantKey(tenant.tenantKey());
+            TenantContext.setTenantName(tenant.name());
             TenantContext.setTvshEnabled(tenant.tvshEnabled());
             TenantContext.setPayrollEnabled(tenant.payrollEnabled());
 

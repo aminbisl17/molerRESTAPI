@@ -59,6 +59,7 @@ Code, DB columns and API fields are in **Albanian**. Glossary:
 | `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` | SQL Server connection |
 | `SECRET_KEY` | HMAC key for JWT signing (HS256) — set in application.properties; don't print or commit new secrets |
 | `EXPO_ACCESS_TOKEN` (optional) | Only needed if Expo "Enhanced push security" is on |
+| `PUBLIC_BASE_URL` (optional) → `app.public-base-url` | Base of public offer links (`<base>/oferta/<token>`). Empty = host of the current request |
 
 ## 3. Package layout (`src/main/java/com/example/moler/`)
 
@@ -71,7 +72,8 @@ Code, DB columns and API fields are in **Albanian**. Glossary:
 | `repository/` | Spring Data JPA repositories (derived queries + some `@Query`/`@EntityGraph`) |
 | `model/` | JPA entities (several class names are lowercase, e.g. `puntori`, `menaxheri`, `projekti`) |
 | `dto/` | Java `record` request/response types, grouped by feature folder |
-| `exception/` | `GlobalExceptionHandler`, `ResourceNotFoundException` |
+| `exception/` | `GlobalExceptionHandler`, `ResourceNotFoundException`, `KonfliktException` (→409) |
+| `publik/` | public offer link: `PublicOfertaPaths` (path/token matching), `PublicOfertaPages` (HTML pages + headers), `PublicRateLimitFilter`, `OfertaLinkuRegjistri` (`dbo.oferta_linket`, token generation) |
 
 Style used across the code: controllers often read the user id/role directly from the `Authorization` header via `JwtUtil` (not from `SecurityContext`); services throw `IllegalArgumentException` (→400), `ResourceNotFoundException` (→404), `AccessDeniedException` (→403). Error messages to users are in Albanian. Responses for errors look like `{"status": 400, "message": "..."}` or `{"message": "..."}`.
 
@@ -81,13 +83,14 @@ Style used across the code: controllers often read the user id/role directly fro
 - Each company (tenant) has its **own SQL Server schema**. Central table: `dbo.tenants` (`id, tenant_key, schema_name, name, is_active, domain, created_at`).
 - `TenantFilter` reads header **`X-Tenant-ID`** (= `tenant_key`); if absent, uses the host of the `Origin` header and looks up `tenants.domain`. Missing/unknown → 400, inactive → 403.
   Skipped for `/actuator/**`, `/auth/company/register`, `/auth/company/enrollment/verify`, and `OPTIONS`.
+  **Public offer link** (`/oferta/{token}`, `/public/oferta/{token}/**`): the tenant comes from the token via `dbo.oferta_linket` (`TenantService.findByOfertaLinkToken`), `X-Tenant-ID` is ignored; unknown token / inactive tenant → 404 written by the filter (HTML page or JSON).
 - The lookup (`TenantService.findByKey` / `findByDomain`) is `dbo.tenants LEFT JOIN dbo.companyauth ON TenantId` and also reads the company tax flags `tvsh_enabled` and `payroll_enabled` (missing company row = both false). **This query runs on every request: a wrong column name here breaks the whole API.**
-- It stores schema name, tenant id, key and the two tax flags in `TenantContext` (ThreadLocal; `TenantContext.isTvshEnabled()` / `isPayrollEnabled()`), cleared after the request.
+- It stores schema name, tenant id, key, name (`getTenantName`) and the two tax flags in `TenantContext` (ThreadLocal; `TenantContext.isTvshEnabled()` / `isPayrollEnabled()`), cleared after the request.
 - Hibernate is schema-multi-tenant: `TenantIdentifierResolver` returns the schema (default `dbo`), and `SchemaMultiTenantConnectionProvider` runs `EXECUTE AS USER = '<schema>_user'` on each connection (and `REVERT` on release). Schema names must match `^[a-z][a-z0-9_]{0,127}$`. So unqualified table names resolve to the tenant's schema.
 - Async/background work (Expo push) must restore the tenant manually (`ExpoPushSender.Tenant.aktual()`).
 
 ### Filter order
-`TenantFilter` → `JwtAuthFilter` → Spring Security. Both filters are registered **only** in the security chain (their servlet `FilterRegistrationBean`s are disabled).
+`PublicRateLimitFilter` (public offer paths only) → `TenantFilter` → `JwtAuthFilter` → Spring Security. All three are registered **only** in the security chain (their servlet `FilterRegistrationBean`s are disabled).
 
 ### JWT (`JwtUtil`, HS256, `SECRET_KEY`)
 | Token | Claims | Lifetime | Used for |
@@ -97,7 +100,7 @@ Style used across the code: controllers often read the user id/role directly fro
 | Company | `sub`=username, `id` (companyauth.Id), `role=ROLE_COMPANY`, `tenantId`, `type=COMPANY_ACCESS` | 24 h | `/auth/company/enrollment/code`, `/menaxheri/register` |
 | Company refresh | same + `type=COMPANY_REFRESH` | 30 days | `POST /auth/company/refresh` only |
 
-`JwtAuthFilter`: skips `/auth/company/**` (AuthController checks company tokens there itself) and `/ws**`. A **company token** (`validateCompanyToken`: type `COMPANY_ACCESS` + role `ROLE_COMPANY`) is authenticated as `ROLE_COMPANY` (principal = username, details = company id) only if its `tenantId` equals the current tenant **and** `TenantService.companyOwnsTenant` confirms it in `dbo.companyauth` (one DB query per request), else 403. For user tokens `validateToken` accepts only tokens **without** `type`; token `tenantId` must equal the current tenant (else 403 "Tenant mismatch"); loads the user with `MenaxheriDetailsService` or `PuntoriDetailsService` depending on role.
+`JwtAuthFilter`: skips `/auth/company/**` (AuthController checks company tokens there itself), `/ws**` and the public offer paths. A **company token** (`validateCompanyToken`: type `COMPANY_ACCESS` + role `ROLE_COMPANY`) is authenticated as `ROLE_COMPANY` (principal = username, details = company id) only if its `tenantId` equals the current tenant **and** `TenantService.companyOwnsTenant` confirms it in `dbo.companyauth` (one DB query per request), else 403. For user tokens `validateToken` accepts only tokens **without** `type`; token `tenantId` must equal the current tenant (else 403 "Tenant mismatch"); loads the user with `MenaxheriDetailsService` or `PuntoriDetailsService` depending on role.
 
 ### Company onboarding flow (tables in `dbo`: `companyauth`, `companyauth_codes`)
 1. `POST /auth/company/register` `{company_name, username, password}`, **no tenant header** → `{tenantKey, companyName, username}` (201). This **creates a whole new tenant** via `TenantService.registerCompany` (see "Tenant provisioning" below); one company account per tenant.
@@ -171,9 +174,21 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 | GET | `/ofertat/{id}` | one offer |
 | PUT | `/ofertat/{id}` | partial: `numriITelefonit` (changes the **client's** phone, same rules as `PUT /klienti/{id}`, empty string removes), `lokacioni`, `siperfaqja`, `ambienti`, `pershkrimi`, `pagesa`, `tvsh`, `idProjektit` (`hiqProjektin: true` removes the link), `dataSkadimit` (`hiqDataSkadimit: true` removes it). Null = unchanged; `""` clears `ambienti` / `pershkrimi`. Status is not changed here |
 | PATCH | `/ofertat/{id}/statusi` | `{statusi, pershkrimiAnulimit?}`: any of `d`/`s`/`a`/`r`/`e` (also back to draft). Reason kept only for `r`, cleared otherwise |
+| POST | `/ofertat/{id}/link` | optional `{rigjenero: true}` → `{url, token, oferta}`. Same token every call (idempotent); `rigjenero` makes a new one and the old link stops working. `d` → `s`; `a`/`r`/`e` unchanged |
 | DELETE | `/ofertat/{id}` | → 204; 404 if the offer doesn't exist. The client is not touched |
 
-`OfertaResponse`: `id`, manager `emri/mbiemri`, `idKlientit`, client `emri/mbiemri/numriITelefonit`, `idProjektit`, `emriProjektit`, `lokacioni`, `siperfaqja`, `ambienti`, `pershkrimi`, `pagesa`, `tvsh`, `statusi`, `dataSkadimit`, `dataPranimit`, `dataAnulimit`, `pershkrimiAnulimit`, `dataKrijimit`. A linked project must belong to the offer's client (else 400); many offers can share a project. `siperfaqja`/`pagesa` ≥ 0, max 2 decimals; `tvsh` ≥ 0 (meaning — percent or amount — not decided).
+`OfertaResponse`: `id`, manager `emri/mbiemri`, `idKlientit`, client `emri/mbiemri/numriITelefonit`, `idProjektit`, `emriProjektit`, `lokacioni`, `siperfaqja`, `ambienti`, `pershkrimi`, `pagesa`, `tvsh`, `statusi`, `dataSkadimit`, `dataPranimit`, `dataAnulimit`, `pershkrimiAnulimit`, `dataKrijimit`, `linkUrl` (null until a link exists), `dataShikimit` (first time the client opened the link). A linked project must belong to the offer's client (else 400); many offers can share a project. `siperfaqja`/`pagesa` ≥ 0, max 2 decimals; `tvsh` ≥ 0 (meaning — percent or amount — not decided).
+
+### Public offer link — `PublicOfertaController` (no auth: client without an account)
+`permitAll` in SecurityConfig; tenant from the token (§4); per-IP limit 30 GET / 5 POST per minute (in memory, per instance → 429). Responses carry `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `X-Robots-Tag: noindex`, a strict CSP.
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/oferta/{token}` | HTML page (`src/main/resources/public-oferta/oferta.html`, static, inline CSS/JS, renders with `textContent`), loads the JSON below. Unknown → `oferta-404.html` with 404 |
+| GET | `/public/oferta/{token}` | `PublicOfertaResponse`: `id, lokacioni, siperfaqja, ambienti, pershkrimi, pagesa, tvsh, tvshShuma, totali, statusi, dataKrijimit, dataSkadimit, dataPranimit, dataAnulimit, pershkrimiAnulimit, klienti{emri,mbiemri}, kompania{emri}, menaxheri{emri,mbiemri,numriITelefonit}` — nothing else. Sets `data_shikimit` once; marks an expired `d`/`s` offer `e` |
+| POST | `/public/oferta/{token}/prano` | only `d`/`s` and not expired; conditional UPDATE (double tap → 409). → public JSON |
+| POST | `/public/oferta/{token}/refuzo` | `{pershkrimiAnulimit?}` (trim, ≤255, empty → null), same rules |
+
+409 messages: `Kjo ofertë është pranuar tashmë.` / `...refuzuar tashmë.` / `Kjo ofertë ka skaduar.` (expired d/s is marked `e` first, committed). 404: `Oferta nuk u gjet ose linku nuk është më i vlefshëm.` After accept/reject **all managers** get `oferta_pranuar` / `oferta_refuzuar` (data `idOfertes`, `idKlientit`, `url: /klientet/{idKlientit}`); a notification failure is only logged. There is **no background expiry job**: offers become `e` only when the public link is used after `data_skadimit` (or by hand). "Now" = Europe/Skopje.
 
 ### Projects — `ProjektiController` `/projekti` (M)
 | Method | Path | Notes |
@@ -220,6 +235,7 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 | Entity (class) | Table | Key fields / notes |
 |---|---|---|
 | — (JDBC only) | `dbo.tenants` | central tenant registry (read/written by `TenantService` with `JdbcTemplate`, no entity) |
+| — (JDBC only) | `dbo.oferta_linket` | public offer link lookup: `token` (PK) → `tenant_id`, `oferta_id`. Read/written only with the app login through `OfertaLinkuRegjistri` (wrapped DataSource, so never on a tenant `EXECUTE AS` connection). No FK; `deleteTenant` deletes its rows. Stale rows are harmless (the offer is looked up by the same token inside the tenant → 404) |
 | — (JDBC only) | `dbo.companyauth`, `dbo.companyauth_codes` | company accounts and enrollment codes. `companyauth` also holds `tvsh_enabled` (charges VAT on services) and `payroll_enabled` (withholds pension + TAP), BIT (DB defaults: `tvsh_enabled` 0, `payroll_enabled` **1**); changed by `PATCH /company/me`; `UQ_companyauth_tenant` = one row per tenant. |
 | `Tatim` | `dbo.tatimet` | tax rates shared by all tenants: `lloji` (`tvsh`, `pensioni_puntori`, `pensioni_punedhenesi`, `tap`), `perqindja`, TAP bracket `kufiri_poshtem`/`kufiri_siperm` (null for flat rates), validity `data_fillimit`/`data_mbarimit` (null = still valid). `TatimRepository.findValideNeDate(lloji, date)`. Tenant DB users need `GRANT SELECT ON dbo.tatimet` |
 | `menaxheri` | `menaxheri` | emri, mbiemri, numri_telefonit (unique), email, username (unique), password |
@@ -235,7 +251,7 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 | `PrezencaPuntoreveDetajet` | `prezenca_puntoreve_detajet` | projects worked that day (cascade with attendance; project may be null) |
 | `Kerkesa` | `kerkesat` | puntori (not updatable), menaxheri, titulli, pershkrimi, statusi, pershkrimi_aprovimit, pershkrimi_anulimit; **decision dates set by DB trigger** |
 | `Njoftim` | `njoftimet` | exactly one of id_puntorit / id_menaxherit; tipi, titulli (≤100), mesazhi (≤500), data_json, eshte_lexuar, data_leximit |
-| `Oferta` | `ofertat` | price quote: FK `id_menaxherit`, `id_klientit` (both nullable, DB `ON DELETE CASCADE`), lokacioni, siperfaqja DECIMAL(10,2), ambienti, pershkrimi NVARCHAR(MAX) (optional, no length limit), pagesa DECIMAL(18,2), `TVSH` INT, data_krijimit (DB default, read back via `@Generated`), `id_projektit` (nullable FK → `projekti`, `ON DELETE SET NULL`), `statusi` CHAR(1) default `d` (CK: `d`/`s`/`a`/`r`/`e`), `data_skadimit`, `data_pranimit` / `data_anulimit` (**set by trigger `TR_ofertat_statusi_dates`** when statusi becomes `a` / `r`, cleared when it leaves; read back via `@Generated` on insert+update), `pershkrimi_anulimit` NVARCHAR(MAX). Base table in `TenantTemplate.sql`; existing tenants: `sql/migrations/2026-12-04_ofertat.sql`, then `2026-12-06_ofertat_statusi_projekti.sql` (**not in the template yet: re-export it**) |
+| `Oferta` | `ofertat` | price quote: FK `id_menaxherit`, `id_klientit` (both nullable, DB `ON DELETE CASCADE`), lokacioni, siperfaqja DECIMAL(10,2), ambienti, pershkrimi NVARCHAR(MAX) (optional, no length limit), pagesa DECIMAL(18,2), `TVSH` INT, data_krijimit (DB default, read back via `@Generated`), `id_projektit` (nullable FK → `projekti`, `ON DELETE SET NULL`), `statusi` CHAR(1) default `d` (CK: `d`/`s`/`a`/`r`/`e`), `data_skadimit`, `data_pranimit` / `data_anulimit` (**set by trigger `TR_ofertat_statusi_dates`** when statusi becomes `a` / `r`, cleared when it leaves; read back via `@Generated` on insert+update), `pershkrimi_anulimit` NVARCHAR(MAX), `link_token` VARCHAR(64) (unique filtered index), `data_krijimit_linkut`, `data_shikimit`. Base table in `TenantTemplate.sql`; existing tenants: `sql/migrations/2026-12-04_ofertat.sql`, then `2026-12-06_ofertat_statusi_projekti.sql` and `2026-12-06_ofertat_linku.sql` (**not in the template yet: re-export it**) |
 | `PushToken` | `push_tokens` | expo_token (unique), platform, owner = one worker or one manager |
 
 Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) are filled by the DB — never set them from Java. Schema changes must be done in SQL Server by hand (and in every tenant schema). Migration scripts are kept in `sql/migrations/` (named `YYYY-MM-DD_<name>.sql`, re-runnable, not run automatically).
@@ -254,7 +270,7 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 | `kerkesa.statusi` | `w` waiting, `a` approved, `d` declined |
 | `ofertat.statusi` | `d` draft (default), `s` sent, `a` accepted, `r` rejected, `e` expired |
 | `push_tokens.platform` | `a` android, `i` ios |
-| `njoftim.tipi` | `prezenca_e_re`, `prezenca_verifikuar`, `prezenca_anuluar`, `prezenca_fshire`, `kerkesa_e_re`, `kerkesa_e_aprovuar`, `kerkesa_e_refuzuar`, `puntori_perditesuar`; `null` = manual message |
+| `njoftim.tipi` | `prezenca_e_re`, `prezenca_verifikuar`, `prezenca_anuluar`, `prezenca_fshire`, `kerkesa_e_re`, `kerkesa_e_aprovuar`, `kerkesa_e_refuzuar`, `puntori_perditesuar`, `oferta_pranuar`, `oferta_refuzuar`; `null` = manual message |
 
 ## 7. Cross-cutting behavior
 
@@ -267,7 +283,7 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 
 - `GET /projekti`, `/projekti/form-data`, `PUT /projekti/{id}` rely only on `SecurityConfig` (no controller checks); `PUT` doesn't verify the manager is assigned to the project.
 - `POST /auth/company/register` is public and creates a schema + server login per call: there is no rate limit or invite check yet.
-- `dbo.tenants`, `dbo.companyauth`, `dbo.companyauth_codes`, `dbo.tatimet` must exist **only in `dbo`**, never in tenant schemas (the template tool leaves them out). `dbo` itself still holds a copy of the tenant tables (the original single tenant): never write `dbo.` in front of a tenant table in a query, or it reads that copy instead of the tenant's.
+- `dbo.tenants`, `dbo.companyauth`, `dbo.companyauth_codes`, `dbo.tatimet`, `dbo.oferta_linket` must exist **only in `dbo`**, never in tenant schemas (the template tool leaves them out). `dbo` itself still holds a copy of the tenant tables (the original single tenant): never write `dbo.` in front of a tenant table in a query, or it reads that copy instead of the tenant's.
 - `TenantService.deleteTenant(tenantKey, confirmSchemaName)` permanently deletes a tenant in one transaction: drops every object in its schema (FKs → temporal versioning off → views/procs → tables → functions → synonyms/sequences → types), the schema, the `<schema>_user` DB user, and its rows in `dbo.companyauth_codes`, `dbo.companyauth`, `dbo.tenants`; after commit drops the `<schema>_user` login in master (`loginDropped=false` if that failed). Refuses unregistered/protected schemas, a wrong confirmation, or FKs from other schemas into it. Not exposed by any endpoint.
 - `/error` is `permitAll` in `SecurityConfig`: an unhandled exception is forwarded there without JWT auth, so without it every 500 showed up as 403.
 - `GET /company/me` reads the legal rates from `dbo.tatimet` with JDBC (app login), not through the tenant connection, so it works even if a tenant user lacks `GRANT SELECT ON dbo.tatimet`. Tax **calculations** still read through the tenant connection and need that grant.
@@ -275,12 +291,16 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 - The enrollment code is returned in the API response (dev mode); production should send it via email/SMS.
 - `ofertat` FKs must reference `menaxheri` / `klienti` (not `menaxheret` / `klientet`). An earlier ad-hoc script used the wrong names and silently skipped the FKs; `sql/migrations/2026-12-04_ofertat.sql` creates the table where missing, adds `pershkrimi` where missing, and adds the FKs.
 - `.vscode/` is gitignored.
+- `data_pranimit` / `data_anulimit` (offers, kerkesat) come from `SYSDATETIME()` in triggers = DB server time (UTC on Azure SQL), while Java uses Europe/Skopje for expiry checks.
+- The public-link rate limit is per app instance (in memory); scale-out multiplies it.
 
 ---
 
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.21** (2026-12-06) — Public offer link for clients without an account. **Run `sql/migrations/2026-12-06_ofertat_linku.sql` before deploying** (`dbo.oferta_linket` + `link_token`, `data_krijimit_linkut`, `data_shikimit` on every `ofertat`). New: `POST /ofertat/{id}/link` (M), public `GET /oferta/{token}` (HTML), `GET /public/oferta/{token}`, `POST /public/oferta/{token}/prano`, `/refuzo`. `TenantFilter` resolves the tenant from the token; `PublicRateLimitFilter` (30 GET / 5 POST per IP per minute); 409 via new `KonfliktException`. Notifications `oferta_pranuar` / `oferta_refuzuar` to all managers. `OfertaResponse` adds `linkUrl`, `dataShikimit` (additive). New config `app.public-base-url` (`PUBLIC_BASE_URL`). `deleteTenant` also deletes `dbo.oferta_linket` rows. Tests: `PublicOfertaServiceTest`, `TenantFilterPublicTest`, `PublicOfertaPathsTest`, `PublicRateLimitFilterTest`, link tests in `OfertaServiceTest`.
 
 - **v0.2.20** (2026-12-06) — Offers get a project link, status and dates. **Run `sql/migrations/2026-12-06_ofertat_statusi_projekti.sql` (all schemas) before deploying**: adds `id_projektit` (nullable FK → `projekti`, `ON DELETE SET NULL`, not unique), `statusi` CHAR(1) default `d` (CK `d`/`s`/`a`/`r`/`e`), `data_skadimit`, `data_pranimit`, `data_anulimit`, `pershkrimi_anulimit`, and trigger `TR_ofertat_statusi_dates` (fills `data_pranimit` on `a`, `data_anulimit` on `r`). `Oferta` entity updated (trigger dates read back via `@Generated`). `POST /ofertat` accepts `idProjektit`, `dataSkadimit`, `statusi` (`d`/`s`); `PUT /ofertat/{id}` accepts `idProjektit`/`hiqProjektin`, `dataSkadimit`/`hiqDataSkadimit`. New: `GET /ofertat/{id}`, `GET /ofertat/projekti/{idProjektit}`, `PATCH /ofertat/{id}/statusi`. `OfertaResponse` adds project, status and date fields (additive). Linked project must belong to the offer's client. Template not re-exported yet.
 

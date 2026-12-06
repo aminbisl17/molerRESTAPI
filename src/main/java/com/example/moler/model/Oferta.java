@@ -101,6 +101,18 @@ public class Oferta {
     @Column(name = "pershkrimi_anulimit", columnDefinition = "NVARCHAR(MAX)")
     private String pershkrimiAnulimit;
 
+    // Public link: 32 random bytes, base64url (unique when set). Also stored in
+    // dbo.oferta_linket (token -> tenant) so public requests find the tenant.
+    @Column(name = "link_token", length = 64)
+    private String linkToken;
+
+    @Column(name = "data_krijimit_linkut")
+    private LocalDateTime dataKrijimitLinkut;
+
+    // First time the client opened the public page
+    @Column(name = "data_shikimit")
+    private LocalDateTime dataShikimit;
+
     public static final String STATUSI_DRAFT = "d";
     public static final String STATUSI_DERGUAR = "s";
     public static final String STATUSI_PRANUAR = "a";
@@ -214,6 +226,30 @@ public class Oferta {
 
     public LocalDateTime getDataAnulimit() {
         return dataAnulimit;
+    }
+
+    public String getLinkToken() {
+        return linkToken;
+    }
+
+    public void setLinkToken(String linkToken) {
+        this.linkToken = linkToken;
+    }
+
+    public LocalDateTime getDataKrijimitLinkut() {
+        return dataKrijimitLinkut;
+    }
+
+    public void setDataKrijimitLinkut(LocalDateTime dataKrijimitLinkut) {
+        this.dataKrijimitLinkut = dataKrijimitLinkut;
+    }
+
+    public LocalDateTime getDataShikimit() {
+        return dataShikimit;
+    }
+
+    public void setDataShikimit(LocalDateTime dataShikimit) {
+        this.dataShikimit = dataShikimit;
     }
 
     public String getPershkrimiAnulimit() {
