@@ -4,6 +4,7 @@ import com.example.moler.configuration.TenantContext;
 import com.example.moler.dto.Oferta.PublicOfertaResponse;
 import com.example.moler.exception.ResourceNotFoundException;
 import com.example.moler.model.Oferta;
+import com.example.moler.publik.PdfLogger;
 import com.example.moler.publik.PublicOfertaPages;
 import com.example.moler.repository.OfertaRepository;
 
@@ -40,6 +41,11 @@ public class OfertaPdfService {
     private static final String FONT = "DejaVu Sans";
     private static final byte[] FONT_REGULAR = lexo("fonts/DejaVuSans.ttf");
     private static final byte[] FONT_BOLD = lexo("fonts/DejaVuSans-Bold.ttf");
+
+    static {
+        // OpenHTMLtoPDF logs INFO lines to stderr (shown as "Error" on Azure) -> SLF4J, WARN+
+        PdfLogger.instalo();
+    }
 
     private final OfertaRepository ofertaRepository;
     private final Clock ora;

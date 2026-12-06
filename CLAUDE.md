@@ -73,7 +73,7 @@ Code, DB columns and API fields are in **Albanian**. Glossary:
 | `model/` | JPA entities (several class names are lowercase, e.g. `puntori`, `menaxheri`, `projekti`) |
 | `dto/` | Java `record` request/response types, grouped by feature folder |
 | `exception/` | `GlobalExceptionHandler`, `ResourceNotFoundException`, `KonfliktException` (→409) |
-| `publik/` | public offer link: `PublicOfertaPaths` (path/token matching), `PublicOfertaPages` (HTML pages + headers), `PublicRateLimitFilter`, `OfertaLinkuRegjistri` (`dbo.oferta_linket`, token generation), `OfertaFormat` (Albanian money/date/m² formats, filename slug, XHTML escaping) |
+| `publik/` | public offer link: `PublicOfertaPaths` (path/token matching), `PublicOfertaPages` (HTML pages + headers), `PublicRateLimitFilter`, `OfertaLinkuRegjistri` (`dbo.oferta_linket`, token generation), `OfertaFormat` (Albanian money/date/m² formats, filename slug, XHTML escaping), `PdfLogger` (OpenHTMLtoPDF logging → SLF4J) |
 
 Style used across the code: controllers often read the user id/role directly from the `Authorization` header via `JwtUtil` (not from `SecurityContext`); services throw `IllegalArgumentException` (→400), `ResourceNotFoundException` (→404), `AccessDeniedException` (→403). Error messages to users are in Albanian. Responses for errors look like `{"status": 400, "message": "..."}` or `{"message": "..."}`.
 
@@ -302,6 +302,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.24** (2026-12-06) — OpenHTMLtoPDF logged INFO lines through java.util.logging to stderr, which Azure shows as "Error". New `PdfLogger` sends them to SLF4J; `logging.level.com.openhtmltopdf=WARN` in `application.properties`. No API change.
 
 - **v0.2.23** (2026-12-06) — Fix: v0.2.22 failed at startup (`OfertaPdfService`: two constructors, none `@Autowired` → "No default constructor found"). Added `@Autowired` and `BeanKonstruktoretTest` (creates the multi-constructor beans through Spring).
 
