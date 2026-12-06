@@ -9,6 +9,7 @@ import com.example.moler.repository.OfertaRepository;
 
 import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,6 +44,7 @@ public class OfertaPdfService {
     private final OfertaRepository ofertaRepository;
     private final Clock ora;
 
+    @Autowired
     public OfertaPdfService(OfertaRepository ofertaRepository) {
         this(ofertaRepository, Clock.system(ZoneId.of("Europe/Skopje")));
     }

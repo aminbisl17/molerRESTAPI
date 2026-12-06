@@ -293,6 +293,7 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 - The enrollment code is returned in the API response (dev mode); production should send it via email/SMS.
 - `ofertat` FKs must reference `menaxheri` / `klienti` (not `menaxheret` / `klientet`). An earlier ad-hoc script used the wrong names and silently skipped the FKs; `sql/migrations/2026-12-04_ofertat.sql` creates the table where missing, adds `pershkrimi` where missing, and adds the FKs.
 - `.vscode/` is gitignored.
+- A Spring bean with more than one constructor (e.g. an extra one for tests with a `Clock`) **must mark the real one `@Autowired`**, or the app fails at startup ("No default constructor found"; v0.2.22 went down this way). CI skips tests, so `BeanKonstruktoretTest` only helps when tests are run locally.
 - `data_pranimit` / `data_anulimit` (offers, kerkesat) come from `SYSDATETIME()` in triggers = DB server time (UTC on Azure SQL), while Java uses Europe/Skopje for expiry checks.
 - The public-link rate limit is per app instance (in memory); scale-out multiplies it.
 
@@ -301,6 +302,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.23** (2026-12-06) — Fix: v0.2.22 failed at startup (`OfertaPdfService`: two constructors, none `@Autowired` → "No default constructor found"). Added `@Autowired` and `BeanKonstruktoretTest` (creates the multi-constructor beans through Spring).
 
 - **v0.2.22** (2026-12-06) — Offer PDF. New `GET /public/oferta/{token}/pdf` (public, 10/min per IP) and `GET /ofertat/{id}/pdf` (M). `OfertaPdfService` renders XHTML → PDF with OpenHTMLtoPDF 1.2.4 (new Maven dependency, PDFBox 3) and embedded DejaVu Sans (`resources/fonts/`). "Shkarko PDF" button on the public page. New `OfertaFormat` helpers. No DB change. Tests: `OfertaPdfServiceTest` (PDF text via PDFBox, status variants, multi-page), `OfertaFormatTest`, path/rate-limit/tenant-filter cases.
 
