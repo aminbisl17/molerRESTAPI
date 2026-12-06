@@ -88,6 +88,17 @@
   .btn-primary:hover:not(:disabled) { background: var(--amber-dark); }
   .btn-danger { background: #fff; color: var(--red); border: 2px solid var(--red); }
   .btn-ghost { background: #fff; color: var(--ink); border: 2px solid var(--line); }
+  .pdf { padding: 4px 22px 18px; }
+  .btn-pdf {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    min-height: 48px; border-radius: 14px; border: 2px solid var(--navy); color: var(--navy);
+    background: #fff; font-weight: 700; font-size: 16px; text-decoration: none; padding: 10px 18px;
+  }
+  .btn-pdf:hover { background: #f4f6f9; }
+  .btn-pdf[aria-disabled="true"] { opacity: .6; pointer-events: none; }
+  .btn-pdf svg { width: 20px; height: 20px; flex: none; }
+  .pdf .error { margin-top: 10px; }
+  @media (min-width: 480px) { .btn-pdf { display: inline-flex; } }
   .result { padding: 22px; text-align: center; }
   .result .icon { font-size: 36px; line-height: 1; margin-bottom: 8px; }
   .result.a { background: var(--green-bg); color: var(--green); }
@@ -289,6 +300,9 @@
     if (!kaTvsh) tot.appendChild(el("p", "note", "Çmimi nuk përfshin TVSH."));
     card.appendChild(tot);
 
+    // PDF download (every status; shows the current state)
+    card.appendChild(butoniPdf());
+
     // 6 / 7. Actions or final state
     if (mundTePergjigjet(o)) {
       var act = el("div", "actions");
@@ -314,6 +328,81 @@
       if (o.menaxheri.numriITelefonit) f += " · " + o.menaxheri.numriITelefonit;
       app.appendChild(el("p", "footer", f));
     }
+  }
+
+  function ikonaShkarko() {
+    var ns = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+    var p = document.createElementNS(ns, "path");
+    p.setAttribute("d", "M12 3v12m0 0l-5-5m5 5l5-5M4 19h16");
+    svg.appendChild(p);
+    return svg;
+  }
+
+  // A plain link (works on its own); JS only adds inline errors and a spinner
+  function butoniPdf() {
+    var box = el("div", "section pdf");
+    var a = el("a", "btn-pdf");
+    a.href = api + "/pdf";
+    a.setAttribute("download", "");
+    a.appendChild(ikonaShkarko());
+    var tekst = el("span", null, "Shkarko PDF");
+    a.appendChild(tekst);
+    var gabim = el("p", "error");
+    gabim.hidden = true;
+
+    a.addEventListener("click", function (e) {
+      if (!window.fetch || !window.URL || !URL.createObjectURL) return; // plain link
+      e.preventDefault();
+      gabim.hidden = true;
+      a.setAttribute("aria-disabled", "true");
+      var spin = el("span", "spinner");
+      a.replaceChild(spin, a.firstChild);
+      tekst.textContent = "Duke krijuar PDF…";
+
+      function rivendos() {
+        a.removeAttribute("aria-disabled");
+        a.replaceChild(ikonaShkarko(), a.firstChild);
+        tekst.textContent = "Shkarko PDF";
+      }
+
+      fetch(a.href, { cache: "no-store" }).then(function (r) {
+        if (!r.ok) {
+          return r.json().catch(function () { return {}; }).then(function (b) {
+            throw new Error(b.message || "PDF nuk mund të krijohej. Provoni përsëri.");
+          });
+        }
+        var cd = r.headers.get("Content-Disposition") || "";
+        var m = /filename="([^"]+)"/.exec(cd);
+        var emri = m ? m[1] : "Oferta.pdf";
+        return r.blob().then(function (blob) {
+          var url = URL.createObjectURL(blob);
+          var dl = document.createElement("a");
+          dl.href = url;
+          dl.download = emri;
+          document.body.appendChild(dl);
+          dl.click();
+          document.body.removeChild(dl);
+          setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+          rivendos();
+        });
+      }).catch(function (err) {
+        rivendos();
+        gabim.textContent = (err && err.message) || "PDF nuk mund të krijohej. Provoni përsëri.";
+        gabim.hidden = false;
+      });
+    });
+
+    box.appendChild(a);
+    box.appendChild(gabim);
+    return box;
   }
 
   function gjendja(o, mesazhGabimi, sapuPergjigj) {

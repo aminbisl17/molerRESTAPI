@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
  *   GET  /public/oferta/{token}          JSON
  *   POST /public/oferta/{token}/prano
  *   POST /public/oferta/{token}/refuzo
+ *   GET  /public/oferta/{token}/pdf
  * The token itself resolves the tenant (dbo.oferta_linket).
  */
 public final class PublicOfertaPaths {
@@ -23,13 +24,17 @@ public final class PublicOfertaPaths {
             Pattern.compile("^/oferta/(" + TOKEN_REGEX + ")/?$");
 
     private static final Pattern API_PATH =
-            Pattern.compile("^/public/oferta/(" + TOKEN_REGEX + ")(?:/(?:prano|refuzo))?/?$");
+            Pattern.compile("^/public/oferta/(" + TOKEN_REGEX + ")(?:/(?:prano|refuzo|pdf))?/?$");
 
     private PublicOfertaPaths() {
     }
 
     public static boolean isPublic(String path) {
         return path != null && (path.startsWith(HTML_PREFIX) || path.startsWith(API_PREFIX));
+    }
+
+    public static boolean isPdf(String path) {
+        return path != null && path.startsWith(API_PREFIX) && path.matches(".*/pdf/?$");
     }
 
     public static boolean isHtml(String path) {

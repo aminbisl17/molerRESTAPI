@@ -45,7 +45,7 @@ Code, DB columns and API fields are in **Albanian**. Glossary:
 
 ## 2. Stack, build, deploy
 
-- **Java 25**, **Spring Boot 4.2.0** (webmvc, data-jpa, security, validation, actuator, websocket), Lombok, **JJWT 0.11.5**.
+- **Java 25**, **Spring Boot 4.2.0** (webmvc, data-jpa, security, validation, actuator, websocket), Lombok, **JJWT 0.11.5**, **OpenHTMLtoPDF 1.2.4** (`io.github.openhtmltopdf:openhtmltopdf-pdfbox`, PDFBox 3) for the offer PDF; font DejaVu Sans in `src/main/resources/fonts/` (license `DejaVu-LICENSE.txt`).
 - **SQL Server** (`mssql-jdbc`). `spring.jpa.hibernate.ddl-auto=none`: the schema is managed by hand in the DB, **not** by Hibernate. Triggers and defaults in the DB set several columns (see §6).
 - Build: `./mvnw clean package` (Windows: `mvnw.cmd`). Run: `./mvnw spring-boot:run` (port 8080).
 - Tests: only `MolerApplicationTests` (context load). CI builds with `-DskipTests`.
@@ -73,7 +73,7 @@ Code, DB columns and API fields are in **Albanian**. Glossary:
 | `model/` | JPA entities (several class names are lowercase, e.g. `puntori`, `menaxheri`, `projekti`) |
 | `dto/` | Java `record` request/response types, grouped by feature folder |
 | `exception/` | `GlobalExceptionHandler`, `ResourceNotFoundException`, `KonfliktException` (→409) |
-| `publik/` | public offer link: `PublicOfertaPaths` (path/token matching), `PublicOfertaPages` (HTML pages + headers), `PublicRateLimitFilter`, `OfertaLinkuRegjistri` (`dbo.oferta_linket`, token generation) |
+| `publik/` | public offer link: `PublicOfertaPaths` (path/token matching), `PublicOfertaPages` (HTML pages + headers), `PublicRateLimitFilter`, `OfertaLinkuRegjistri` (`dbo.oferta_linket`, token generation), `OfertaFormat` (Albanian money/date/m² formats, filename slug, XHTML escaping) |
 
 Style used across the code: controllers often read the user id/role directly from the `Authorization` header via `JwtUtil` (not from `SecurityContext`); services throw `IllegalArgumentException` (→400), `ResourceNotFoundException` (→404), `AccessDeniedException` (→403). Error messages to users are in Albanian. Responses for errors look like `{"status": 400, "message": "..."}` or `{"message": "..."}`.
 
@@ -174,17 +174,19 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 | GET | `/ofertat/{id}` | one offer |
 | PUT | `/ofertat/{id}` | partial: `numriITelefonit` (changes the **client's** phone, same rules as `PUT /klienti/{id}`, empty string removes), `lokacioni`, `siperfaqja`, `ambienti`, `pershkrimi`, `pagesa`, `tvsh`, `idProjektit` (`hiqProjektin: true` removes the link), `dataSkadimit` (`hiqDataSkadimit: true` removes it). Null = unchanged; `""` clears `ambienti` / `pershkrimi`. Status is not changed here |
 | PATCH | `/ofertat/{id}/statusi` | `{statusi, pershkrimiAnulimit?}`: any of `d`/`s`/`a`/`r`/`e` (also back to draft). Reason kept only for `r`, cleared otherwise |
+| GET | `/ofertat/{id}/pdf` | same PDF as the public link (see below), for managers |
 | POST | `/ofertat/{id}/link` | optional `{rigjenero: true}` → `{url, token, oferta}`. Same token every call (idempotent); `rigjenero` makes a new one and the old link stops working. `d` → `s`; `a`/`r`/`e` unchanged |
 | DELETE | `/ofertat/{id}` | → 204; 404 if the offer doesn't exist. The client is not touched |
 
 `OfertaResponse`: `id`, manager `emri/mbiemri`, `idKlientit`, client `emri/mbiemri/numriITelefonit`, `idProjektit`, `emriProjektit`, `lokacioni`, `siperfaqja`, `ambienti`, `pershkrimi`, `pagesa`, `tvsh`, `statusi`, `dataSkadimit`, `dataPranimit`, `dataAnulimit`, `pershkrimiAnulimit`, `dataKrijimit`, `linkUrl` (null until a link exists), `dataShikimit` (first time the client opened the link). A linked project must belong to the offer's client (else 400); many offers can share a project. `siperfaqja`/`pagesa` ≥ 0, max 2 decimals; `tvsh` ≥ 0 (meaning — percent or amount — not decided).
 
 ### Public offer link — `PublicOfertaController` (no auth: client without an account)
-`permitAll` in SecurityConfig; tenant from the token (§4); per-IP limit 30 GET / 5 POST per minute (in memory, per instance → 429). Responses carry `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `X-Robots-Tag: noindex`, a strict CSP.
+`permitAll` in SecurityConfig; tenant from the token (§4); per-IP limit 30 GET / 10 PDF / 5 POST per minute (separate buckets, in memory, per instance → 429). Responses carry `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `X-Robots-Tag: noindex`, a strict CSP.
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/oferta/{token}` | HTML page (`src/main/resources/public-oferta/oferta.html`, static, inline CSS/JS, renders with `textContent`), loads the JSON below. Unknown → `oferta-404.html` with 404 |
 | GET | `/public/oferta/{token}` | `PublicOfertaResponse`: `id, lokacioni, siperfaqja, ambienti, pershkrimi, pagesa, tvsh, tvshShuma, totali, statusi, dataKrijimit, dataSkadimit, dataPranimit, dataAnulimit, pershkrimiAnulimit, klienti{emri,mbiemri}, kompania{emri}, menaxheri{emri,mbiemri,numriITelefonit}` — nothing else. Sets `data_shikimit` once; marks an expired `d`/`s` offer `e` |
+| GET | `/public/oferta/{token}/pdf` | A4 PDF (`OfertaPdfService`, HTML → OpenHTMLtoPDF, tables only, DejaVu Sans embedded). `Content-Disposition: attachment; filename="Oferta-<id>-<Emri-Mbiemri slug>-<YYYY-MM-DD of dataKrijimit>.pdf"; filename*=UTF-8''…`, `Cache-Control: no-store`, `X-Robots-Tag`, `Referrer-Policy: no-referrer`. Built from `PublicOfertaResponse` with **no phone numbers**. Read-only: doesn't set `data_shikimit` or change status; a `d`/`s` offer past `data_skadimit` is *shown* as SKADUAR. Status box for `a`/`r` (+ reason)/`e`. Public page has a "Shkarko PDF" link (every status) |
 | POST | `/public/oferta/{token}/prano` | only `d`/`s` and not expired; conditional UPDATE (double tap → 409). → public JSON |
 | POST | `/public/oferta/{token}/refuzo` | `{pershkrimiAnulimit?}` (trim, ≤255, empty → null), same rules |
 
@@ -299,6 +301,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.22** (2026-12-06) — Offer PDF. New `GET /public/oferta/{token}/pdf` (public, 10/min per IP) and `GET /ofertat/{id}/pdf` (M). `OfertaPdfService` renders XHTML → PDF with OpenHTMLtoPDF 1.2.4 (new Maven dependency, PDFBox 3) and embedded DejaVu Sans (`resources/fonts/`). "Shkarko PDF" button on the public page. New `OfertaFormat` helpers. No DB change. Tests: `OfertaPdfServiceTest` (PDF text via PDFBox, status variants, multi-page), `OfertaFormatTest`, path/rate-limit/tenant-filter cases.
 
 - **v0.2.21** (2026-12-06) — Public offer link for clients without an account. **Run `sql/migrations/2026-12-06_ofertat_linku.sql` before deploying** (`dbo.oferta_linket` + `link_token`, `data_krijimit_linkut`, `data_shikimit` on every `ofertat`). New: `POST /ofertat/{id}/link` (M), public `GET /oferta/{token}` (HTML), `GET /public/oferta/{token}`, `POST /public/oferta/{token}/prano`, `/refuzo`. `TenantFilter` resolves the tenant from the token; `PublicRateLimitFilter` (30 GET / 5 POST per IP per minute); 409 via new `KonfliktException`. Notifications `oferta_pranuar` / `oferta_refuzuar` to all managers. `OfertaResponse` adds `linkUrl`, `dataShikimit` (additive). New config `app.public-base-url` (`PUBLIC_BASE_URL`). `deleteTenant` also deletes `dbo.oferta_linket` rows. Tests: `PublicOfertaServiceTest`, `TenantFilterPublicTest`, `PublicOfertaPathsTest`, `PublicRateLimitFilterTest`, link tests in `OfertaServiceTest`.
 

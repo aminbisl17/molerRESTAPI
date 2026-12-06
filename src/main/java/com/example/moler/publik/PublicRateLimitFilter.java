@@ -15,7 +15,8 @@ import java.util.function.LongSupplier;
 
 /**
  * Per-IP limit for the public offer link, before the tenant lookup:
- * 30 GET / minute and 5 POST / minute (fixed one-minute windows, in memory).
+ * 30 GET / minute, 10 PDF / minute (rendering costs more) and 5 POST / minute
+ * (fixed one-minute windows, in memory).
  * Each app instance counts on its own, so with N instances the real limit is N times higher.
  */
 @Component
@@ -23,6 +24,9 @@ public class PublicRateLimitFilter extends OncePerRequestFilter {
 
     static final int GET_PER_MINUTE = 30;
     static final int POST_PER_MINUTE = 5;
+    static final int PDF_PER_MINUTE = 10;
+
+    enum Lloji { GET, PDF, POST }
 
     private static final long WINDOW_MS = 60_000;
     private static final int CLEANUP_SIZE = 10_000;
@@ -52,9 +56,11 @@ public class PublicRateLimitFilter extends OncePerRequestFilter {
             FilterChain chain)
             throws ServletException, IOException {
 
-        boolean post = "POST".equalsIgnoreCase(request.getMethod());
+        Lloji lloji = "POST".equalsIgnoreCase(request.getMethod()) ? Lloji.POST
+                : PublicOfertaPaths.isPdf(request.getRequestURI()) ? Lloji.PDF
+                : Lloji.GET;
 
-        if (!lejo(ip(request), post)) {
+        if (!lejo(ip(request), lloji)) {
             PublicOfertaPages.headers(response);
             response.setStatus(429);
             response.setHeader("Retry-After", "60");
@@ -68,11 +74,15 @@ public class PublicRateLimitFilter extends OncePerRequestFilter {
         chain.doFilter(request, response);
     }
 
-    boolean lejo(String ip, boolean post) {
+    boolean lejo(String ip, Lloji lloji) {
 
         long tani = ora.getAsLong();
-        int limiti = post ? POST_PER_MINUTE : GET_PER_MINUTE;
-        String celesi = (post ? "P|" : "G|") + ip;
+        int limiti = switch (lloji) {
+            case GET -> GET_PER_MINUTE;
+            case PDF -> PDF_PER_MINUTE;
+            case POST -> POST_PER_MINUTE;
+        };
+        String celesi = lloji.name() + "|" + ip;
 
         if (dritaret.size() > CLEANUP_SIZE) {
             dritaret.entrySet().removeIf(e -> tani - e.getValue().fillimi() >= WINDOW_MS);

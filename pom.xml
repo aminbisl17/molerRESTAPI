@@ -135,6 +135,13 @@
     <scope>runtime</scope>
 </dependency>
 
+		<!-- Offer PDF: HTML -> PDF (CSS 2.1, PDFBox 3). Also brings PDFBox, used in tests to read text back. -->
+		<dependency>
+			<groupId>io.github.openhtmltopdf</groupId>
+			<artifactId>openhtmltopdf-pdfbox</artifactId>
+			<version>1.2.4</version>
+		</dependency>
+
 	</dependencies>
 
 	<build>

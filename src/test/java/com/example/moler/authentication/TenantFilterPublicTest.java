@@ -47,7 +47,8 @@ class TenantFilterPublicTest {
     void tokenIPanjohur_404_paZinxhir() throws Exception {
         when(tenantService.findByOfertaLinkToken(TOKEN_B)).thenReturn(null);
 
-        for (String path : new String[] {"/public/oferta/" + TOKEN_B, "/oferta/" + TOKEN_B, "/oferta/shkurt"}) {
+        for (String path : new String[] {"/public/oferta/" + TOKEN_B, "/oferta/" + TOKEN_B, "/oferta/shkurt",
+                "/public/oferta/" + TOKEN_B + "/pdf"}) {
             MockHttpServletRequest req = new MockHttpServletRequest("GET", path);
             req.setRequestURI(path);
             MockHttpServletResponse res = new MockHttpServletResponse();
@@ -71,5 +72,21 @@ class TenantFilterPublicTest {
 
         assertEquals(404, res.getStatus());
         assertTrue(res.getContentType().startsWith("application/json"));
+    }
+
+    @Test
+    void pdf_tokeniCaktonTenantin() throws Exception {
+        when(tenantService.findByOfertaLinkToken(TOKEN_A)).thenReturn(tenant(1, "tenant_a", true));
+
+        String path = "/public/oferta/" + TOKEN_A + "/pdf";
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", path);
+        req.setRequestURI(path);
+        req.addHeader("X-Tenant-ID", "t2");
+
+        AtomicReference<String> schema = new AtomicReference<>();
+        filter.doFilter(req, new MockHttpServletResponse(),
+                (rq, rs) -> schema.set(TenantContext.getTenant()));
+
+        assertEquals("tenant_a", schema.get());
     }
 }

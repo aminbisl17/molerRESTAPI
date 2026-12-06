@@ -7,6 +7,7 @@ import com.example.moler.dto.Oferta.LinkuOfertesResponse;
 import com.example.moler.dto.Oferta.NdryshoStatusinOfertesRequest;
 import com.example.moler.dto.Oferta.OfertaResponse;
 import com.example.moler.dto.Oferta.PerditesoOfertenRequest;
+import com.example.moler.service.OfertaPdfService;
 import com.example.moler.service.OfertaService;
 
 import org.springframework.http.HttpStatus;
@@ -22,11 +23,20 @@ import java.util.List;
 public class OfertaController {
 
     private final OfertaService ofertaService;
+    private final OfertaPdfService ofertaPdfService;
     private final JwtUtil jwtUtil;
 
-    public OfertaController(OfertaService ofertaService, JwtUtil jwtUtil) {
+    public OfertaController(OfertaService ofertaService, OfertaPdfService ofertaPdfService, JwtUtil jwtUtil) {
         this.ofertaService = ofertaService;
+        this.ofertaPdfService = ofertaPdfService;
         this.jwtUtil = jwtUtil;
+    }
+
+    // GET /ofertat/{id}/pdf — the same PDF the client downloads from the public link
+    @GetMapping("/{id}/pdf")
+    public ResponseEntity<byte[]> pdf(@PathVariable Long id) {
+
+        return PublicOfertaController.pdfResponse(ofertaPdfService.pdfPerMenaxher(id));
     }
 
     // POST /ofertat — the creating manager comes from the JWT

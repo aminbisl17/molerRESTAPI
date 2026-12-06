@@ -29,6 +29,10 @@ class PublicOfertaPathsTest {
         assertEquals(T, PublicOfertaPaths.token("/public/oferta/" + T + "/prano"));
         assertEquals(T, PublicOfertaPaths.token("/public/oferta/" + T + "/refuzo"));
 
+        assertEquals(T, PublicOfertaPaths.token("/public/oferta/" + T + "/pdf"));
+        assertTrue(PublicOfertaPaths.isPdf("/public/oferta/" + T + "/pdf"));
+        assertFalse(PublicOfertaPaths.isPdf("/public/oferta/" + T));
+        assertNull(PublicOfertaPaths.token("/oferta/" + T + "/pdf"));
         assertNull(PublicOfertaPaths.token("/oferta/" + T + "/prano"));
         assertNull(PublicOfertaPaths.token("/public/oferta/" + T + "/fshi"));
         assertNull(PublicOfertaPaths.token("/oferta/shkurt"));
