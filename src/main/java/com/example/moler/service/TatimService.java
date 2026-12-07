@@ -44,6 +44,17 @@ public class TatimService {
         );
     }
 
+    /** Employee pension rate (percent) valid on the date; null when the company has payroll off. */
+    @Transactional(readOnly = true)
+    public BigDecimal pensioniPuntoriNeDate(LocalDate data) {
+
+        if (!TenantContext.isPayrollEnabled()) {
+            return null;
+        }
+
+        return normaFikse(Tatim.PENSIONI_PUNTORI, data);
+    }
+
     /** Pay after taxes for one gross amount. For many workers use kalkulatorIPages once. */
     @Transactional(readOnly = true)
     public PagaLlogaritur llogaritPagen(BigDecimal bruto, LocalDate data) {

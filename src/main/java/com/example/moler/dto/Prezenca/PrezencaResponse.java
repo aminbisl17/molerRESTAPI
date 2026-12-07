@@ -22,6 +22,8 @@ public record PrezencaResponse(
         LocalDateTime dataAnulimit, // only when "c"
         LocalDateTime dataKrijimit,
         BigDecimal pagesaSot,      // pay for this day (pagesa_sot, computed by the DB, gross)
+        boolean tap,               // true = company has payroll on: TAP applies (progressive, the app calculates it)
+        BigDecimal pensioniPuntori, // employee pension percent valid on dita (e.g. 5.00); null when payroll is off
         List<ProjektiData> projektet
 ) {
     public record ProjektiData(

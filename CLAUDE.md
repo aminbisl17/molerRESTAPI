@@ -207,8 +207,8 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 | POST | `/prezenca/apliko` | P | `{llojiOrarit: "f"/"h", idProjektet: [...]}` — once per day (UQ `id_puntorit, dita`); notifies the projects' managers |
 | GET | `/prezenca/form-data` | P | worker's projects for the form (only in-progress, `statusi = 'e'`), today's status, last day's projects |
 | DELETE | `/prezenca` | P or M | P: deletes own **today's** attendance if still `nv`. M: body `{idPrezencave}`, any status, only on own projects |
-| GET | `/prezenca/puntori/{idPuntorit}` | P (self only) or M (only own projects) | statuses `nv` + `v`; each entry has `pagesaSot` (gross day pay from `pagesa_sot`) |
-| GET | `/prezenca` | M | all attendance on manager's projects (same `PrezencaResponse`, incl. `pagesaSot`) |
+| GET | `/prezenca/puntori/{idPuntorit}` | P (self only) or M (only own projects) | statuses `nv` + `v`; each entry has `pagesaSot` (gross day pay from `pagesa_sot`), `tap` (true = payroll on; the app calculates progressive TAP itself) and `pensioniPuntori` (employee pension % valid on `dita`, null when payroll off) |
+| GET | `/prezenca` | M | all attendance on manager's projects (same `PrezencaResponse`, incl. `pagesaSot`, `tap`, `pensioniPuntori`) |
 | GET | `/prezenca/nv` | M | unverified on manager's projects |
 | GET | `/prezenca/raporti-mujor` | M | current-month report for all workers: verified days (half = 0.5), sum of `pagesa_sot` (gross) and `paga` (pension/TAP/net/employer cost via `TatimService`; no deductions when payroll is off) |
 | PATCH | `/prezenca/v` | M | verify `{idPrezencave}` (must be `nv`, on manager's projects) |
@@ -302,6 +302,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.28** (2026-12-07) — `PrezencaResponse` adds `tap` (boolean, payroll on) and `pensioniPuntori` (employee pension % valid on `dita`, null when payroll off), so `GET /prezenca/puntori/{idPuntorit}` and `GET /prezenca` return them (additive). TAP brackets are not sent; the app calculates TAP. New `TatimService.pensioniPuntoriNeDate`. Payroll on without a valid rate → 500. No DB change.
 
 - **v0.2.27** (2026-12-07) — `GET /projekti/{id}` adds `oferta` (additive): the accepted offer (`statusi = 'a'`) linked to the project, same shape as `OfertaResponse`, most recently accepted if several, null if none. `ProjektiService` now depends on `OfertaService`. No DB change.
 

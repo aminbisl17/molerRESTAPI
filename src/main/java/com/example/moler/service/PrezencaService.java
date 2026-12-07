@@ -1,5 +1,6 @@
 package com.example.moler.service;
 
+import com.example.moler.configuration.TenantContext;
 import com.example.moler.dto.Prezenca.AplikoPrezenceRequest;
 import com.example.moler.dto.Prezenca.PerditesoPrezenceRequest;
 import com.example.moler.dto.Prezenca.PrezencaFormDataResponse;
@@ -33,6 +34,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -521,9 +523,11 @@ public class PrezencaService {
             throw new IllegalArgumentException("Menaxheri eshte i detyrueshem");
         }
 
+        Map<LocalDate, BigDecimal> pensioniSipasDates = new HashMap<>();
+
         return prezencaRepository.findAllByMenaxheriId(idMenaxherit)
                 .stream()
-                .map(this::toPrezencaResponse)
+                .map(p -> toPrezencaResponse(p, pensioniSipasDates))
                 .toList();
     }
 
@@ -546,13 +550,26 @@ public class PrezencaService {
                 : prezencaRepository.findByPuntoriIdAndMenaxheriIdAndStatusiIn(
                         idPuntorit, idMenaxherit, statuset);
 
+        Map<LocalDate, BigDecimal> pensioniSipasDates = new HashMap<>();
+
         return prezencat.stream()
-                .map(this::toPrezencaResponse)
+                .map(p -> toPrezencaResponse(p, pensioniSipasDates))
                 .toList();
     }
 
-    private PrezencaResponse toPrezencaResponse(prezencapuntoreve p) {
+    // pensioniSipasDates caches the employee pension rate per day within one call
+    // (null values = payroll off, so the rate is never read)
+    private PrezencaResponse toPrezencaResponse(prezencapuntoreve p,
+                                                Map<LocalDate, BigDecimal> pensioniSipasDates) {
         puntori pu = p.getPuntori();
+
+        boolean payrollAktiv = TenantContext.isPayrollEnabled();
+
+        BigDecimal pensioniPuntori = null;
+        if (payrollAktiv) {
+            pensioniPuntori = pensioniSipasDates.computeIfAbsent(
+                    p.getDita(), tatimService::pensioniPuntoriNeDate);
+        }
 
         List<PrezencaResponse.ProjektiData> projektet =
                 p.getDetajet().stream()
@@ -579,6 +596,8 @@ public class PrezencaService {
                 p.getDataAnulimit(),
                 p.getDataKrijimit(),
                 p.getPagesaSot(),
+                payrollAktiv,
+                pensioniPuntori,
                 projektet
         );
     }
