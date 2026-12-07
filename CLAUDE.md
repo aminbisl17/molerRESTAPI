@@ -45,10 +45,10 @@ Code, DB columns and API fields are in **Albanian**. Glossary:
 
 ## 2. Stack, build, deploy
 
-- **Java 25**, **Spring Boot 4.2.0** (webmvc, data-jpa, security, validation, actuator, websocket), Lombok, **JJWT 0.11.5**, **OpenHTMLtoPDF 1.2.4** (`io.github.openhtmltopdf:openhtmltopdf-pdfbox`, PDFBox 3) for the offer PDF; font DejaVu Sans in `src/main/resources/fonts/` (license `DejaVu-LICENSE.txt`).
+- **Java 25**, **Spring Boot 4.2.0** (webmvc, data-jpa, security, validation, actuator), Lombok, **JJWT 0.11.5**, **OpenHTMLtoPDF 1.2.4** (`io.github.openhtmltopdf:openhtmltopdf-pdfbox`, PDFBox 3) for the offer PDF; font DejaVu Sans in `src/main/resources/fonts/` (license `DejaVu-LICENSE.txt`).
 - **SQL Server** (`mssql-jdbc`). `spring.jpa.hibernate.ddl-auto=none`: the schema is managed by hand in the DB, **not** by Hibernate. Triggers and defaults in the DB set several columns (see §6).
 - Build: `./mvnw clean package` (Windows: `mvnw.cmd`). Run: `./mvnw spring-boot:run` (port 8080).
-- Tests: only `MolerApplicationTests` (context load). CI builds with `-DskipTests`.
+- Tests: `./mvnw test` runs without a DB (unit tests + `MolerApplicationTests`, which starts the whole Spring context with a fake datasource and test `SECRET_KEY`, so wiring errors show up locally). **Run it before pushing**: CI builds with `-DskipTests`.
 - **CI/CD**: `.github/workflows/main_moleri.yml` — every push to `main` builds the JAR and **deploys to Azure Web App `moleri` (Production)**. Pushing to main = deploying to production.
 - Commit / version convention: commit messages are just the version, e.g. `v0.1.28` (increment the last number).
 
@@ -100,7 +100,7 @@ Style used across the code: controllers often read the user id/role directly fro
 | Company | `sub`=username, `id` (companyauth.Id), `role=ROLE_COMPANY`, `tenantId`, `type=COMPANY_ACCESS` | 24 h | `/auth/company/enrollment/code`, `/menaxheri/register` |
 | Company refresh | same + `type=COMPANY_REFRESH` | 30 days | `POST /auth/company/refresh` only |
 
-`JwtAuthFilter`: skips `/auth/company/**` (AuthController checks company tokens there itself), `/ws**` and the public offer paths. A **company token** (`validateCompanyToken`: type `COMPANY_ACCESS` + role `ROLE_COMPANY`) is authenticated as `ROLE_COMPANY` (principal = username, details = company id) only if its `tenantId` equals the current tenant **and** `TenantService.companyOwnsTenant` confirms it in `dbo.companyauth` (one DB query per request), else 403. For user tokens `validateToken` accepts only tokens **without** `type`; token `tenantId` must equal the current tenant (else 403 "Tenant mismatch"); loads the user with `MenaxheriDetailsService` or `PuntoriDetailsService` depending on role.
+`JwtAuthFilter`: skips `/auth/company/**` (AuthController checks company tokens there itself) and the public offer paths. A **company token** (`validateCompanyToken`: type `COMPANY_ACCESS` + role `ROLE_COMPANY`) is authenticated as `ROLE_COMPANY` (principal = username, details = company id) only if its `tenantId` equals the current tenant **and** `TenantService.companyOwnsTenant` confirms it in `dbo.companyauth` (one DB query per request), else 403. For user tokens `validateToken` accepts only tokens **without** `type`; token `tenantId` must equal the current tenant (else 403 "Tenant mismatch"); loads the user with `MenaxheriDetailsService` or `PuntoriDetailsService` depending on role.
 
 ### Company onboarding flow (tables in `dbo`: `companyauth`, `companyauth_codes`)
 1. `POST /auth/company/register` `{company_name, username, password}`, **no tenant header** → `{tenantKey, companyName, username}` (201). This **creates a whole new tenant** via `TenantService.registerCompany` (see "Tenant provisioning" below); one company account per tenant.
@@ -293,7 +293,7 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 - The enrollment code is returned in the API response (dev mode); production should send it via email/SMS.
 - `ofertat` FKs must reference `menaxheri` / `klienti` (not `menaxheret` / `klientet`). An earlier ad-hoc script used the wrong names and silently skipped the FKs; `sql/migrations/2026-12-04_ofertat.sql` creates the table where missing, adds `pershkrimi` where missing, and adds the FKs.
 - `.vscode/` is gitignored.
-- A Spring bean with more than one constructor (e.g. an extra one for tests with a `Clock`) **must mark the real one `@Autowired`**, or the app fails at startup ("No default constructor found"; v0.2.22 went down this way). CI skips tests, so `BeanKonstruktoretTest` only helps when tests are run locally.
+- A Spring bean with more than one constructor (e.g. an extra one for tests with a `Clock`) **must mark the real one `@Autowired`**, or the app fails at startup ("No default constructor found"; v0.2.22 went down this way). CI skips tests, so `BeanKonstruktoretTest` / `MolerApplicationTests` only help when tests are run locally.
 - `data_pranimit` / `data_anulimit` (offers, kerkesat) come from `SYSDATETIME()` in triggers = DB server time (UTC on Azure SQL), while Java uses Europe/Skopje for expiry checks.
 - The public-link rate limit is per app instance (in memory); scale-out multiplies it.
 
@@ -302,6 +302,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.30** (2026-12-07) — Cleanup, no API change. Removed the unused `spring-boot-starter-websocket` and `spring-boot-starter-security-oauth2-resource-server` dependencies (+ their test starters) and the dead `/ws` skip in `JwtAuthFilter` (no WebSocket endpoint existed). `MolerApplicationTests` now starts the full context without a DB (fake datasource, dialect set, test `SECRET_KEY`), so `./mvnw test` passes locally (55/55) and catches startup wiring errors.
 
 - **v0.2.29** (2026-12-07) — `POST /projekti/create` accepts optional `idOferta` (additive): the accepted offer of the same client is linked to the new project (`id_projektit`) in the same transaction. 404 `Oferta nuk u gjet.`, 400 other client / not accepted, 409 already linked. Offer status and dates untouched. `PUT /ofertat/{id}` `{idProjektit}` still works. No DB change.
 

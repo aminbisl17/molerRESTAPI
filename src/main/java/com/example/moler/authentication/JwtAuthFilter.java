@@ -53,21 +53,15 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
         String path = request.getServletPath();
 
-    // Skip company authentication routes.
-    // AuthController validates COMPANY_ACCESS tokens there itself.
-    if (path.startsWith("/auth/company/")) {
-        filterChain.doFilter(request, response);
-        return;
-    }
-
-        // Public offer link: no JWT; a stray Authorization header is ignored
-        if (com.example.moler.publik.PublicOfertaPaths.isPublic(request.getRequestURI())) {
+        // Skip company authentication routes.
+        // AuthController validates COMPANY_ACCESS tokens there itself.
+        if (path.startsWith("/auth/company/")) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        // Skip WebSocket requests
-        if (request.getRequestURI().startsWith("/ws")) {
+        // Public offer link: no JWT; a stray Authorization header is ignored
+        if (com.example.moler.publik.PublicOfertaPaths.isPublic(request.getRequestURI())) {
             filterChain.doFilter(request, response);
             return;
         }
