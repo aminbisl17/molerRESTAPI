@@ -59,6 +59,7 @@ public class ProjektiService {
     private final ProjektiDetajetRepository projektidetajetRepository;
     private final KlientiService klientiService;
     private final TatimService tatimService;
+    private final OfertaService ofertaService;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -73,9 +74,11 @@ public class ProjektiService {
             ProjektiPrezencaPuntoretRepository prezencaPuntoretRepository,
             ProjektiDetajetRepository projektidetajetRepository,
             KlientiService klientiService,
-            TatimService tatimService
+            TatimService tatimService,
+            OfertaService ofertaService
     ) {
         this.tatimService = tatimService;
+        this.ofertaService = ofertaService;
         this.projektiRepository = projektiRepository;
         this.menaxheriRepository = menaxheriRepository;
         this.puntoriRepository = puntoriRepository;
@@ -417,7 +420,8 @@ public ProjektiDetailsResponse getProjektiById(Long id) {
             puntoret,
             materialet,
             detajet,
-            KlientiResponse.from(projekti.getKlienti())
+            KlientiResponse.from(projekti.getKlienti()),
+            ofertaService.ofertaEPranuarEProjektit(id)
     );
 }
 

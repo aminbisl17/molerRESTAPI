@@ -1,6 +1,7 @@
 package com.example.moler.dto.Projekti;
 
 import com.example.moler.dto.Klienti.KlientiResponse;
+import com.example.moler.dto.Oferta.OfertaResponse;
 import com.example.moler.dto.Tatimet.TvshLlogaritur;
 
 import java.math.BigDecimal;
@@ -18,7 +19,10 @@ public record ProjektiDetailsResponse(
         DetajetResponse detajet,
 
         // null when no client is assigned
-        KlientiResponse klienti
+        KlientiResponse klienti,
+
+        // accepted offer (statusi 'a') linked to this project; null when there is none
+        OfertaResponse oferta
 
 ) {
 

@@ -24,6 +24,10 @@ public interface OfertaRepository extends JpaRepository<Oferta, Long> {
     @EntityGraph(attributePaths = {"menaxheri", "klienti", "projekti"})
     List<Oferta> findByProjekti_IdOrderByDataKrijimitDesc(Long idProjektit);
 
+    // Latest offer of a project with the given status (used for the accepted offer, 'a')
+    @EntityGraph(attributePaths = {"menaxheri", "klienti", "projekti"})
+    Optional<Oferta> findFirstByProjekti_IdAndStatusiOrderByDataPranimitDescIdDesc(Long idProjektit, String statusi);
+
     @EntityGraph(attributePaths = {"menaxheri", "klienti", "projekti"})
     Optional<Oferta> findWithDetajetById(Long id);
 

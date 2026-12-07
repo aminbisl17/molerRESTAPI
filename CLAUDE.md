@@ -197,7 +197,7 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 |---|---|---|
 | POST | `/projekti/create` | creator manager always assigned; client required; optional managers, workers, materials; defaults `statusi=w`, `statusi_projektit=a`, `prioriteti=s`, `ambienti=m` |
 | GET | `/projekti` | all projects |
-| GET | `/projekti/{id}` | details; `detajet.tvsh` = VAT on `pagesa` (rate on completion date, else today; VAT off → 0) |
+| GET | `/projekti/{id}` | details; `detajet.tvsh` = VAT on `pagesa` (rate on completion date, else today; VAT off → 0); `oferta` = accepted offer (`statusi = 'a'`) linked to the project as `OfertaResponse` (latest `dataPranimit` if several), null if none |
 | GET | `/projekti/form-data` | all managers, workers, materials, clients for the create form |
 | PUT | `/projekti/{id}` | partial update; client cannot be changed; managers/workers/materials lists replace the whole set when sent; material price is locked at assignment time |
 
@@ -302,6 +302,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.27** (2026-12-07) — `GET /projekti/{id}` adds `oferta` (additive): the accepted offer (`statusi = 'a'`) linked to the project, same shape as `OfertaResponse`, most recently accepted if several, null if none. `ProjektiService` now depends on `OfertaService`. No DB change.
 
 - **v0.2.26** (2026-12-07) — Fix of v0.2.25: `GET /prezenca/form-data` now lists only the worker's projects with `statusi = 'e'` (in progress); the `statusi_projektit` filter is gone (every project has the default `a`, so it filtered nothing). `projektetEFundit` unchanged. No DB change.
 

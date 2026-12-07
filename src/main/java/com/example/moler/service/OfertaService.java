@@ -116,6 +116,15 @@ public class OfertaService {
                 .toList();
     }
 
+    // Accepted offer (statusi 'a') linked to the project, the most recently accepted one; null if none
+    @Transactional(readOnly = true)
+    public OfertaResponse ofertaEPranuarEProjektit(Long idProjektit) {
+        return ofertaRepository
+                .findFirstByProjekti_IdAndStatusiOrderByDataPranimitDescIdDesc(idProjektit, "a")
+                .map(this::toResponse)
+                .orElse(null);
+    }
+
     @Transactional(readOnly = true)
     public List<OfertaResponse> ofertatEProjektit(Long idProjektit) {
 
