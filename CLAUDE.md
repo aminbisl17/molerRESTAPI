@@ -195,7 +195,7 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 ### Projects — `ProjektiController` `/projekti` (M)
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/projekti/create` | creator manager always assigned; client required; optional managers, workers, materials; defaults `statusi=w`, `statusi_projektit=a`, `prioriteti=s`, `ambienti=m` |
+| POST | `/projekti/create` | creator manager always assigned; client required; optional managers, workers, materials; defaults `statusi=w`, `statusi_projektit=a`, `prioriteti=s`, `ambienti=m`; optional `idOferta` = accepted offer of the same client to link in the same transaction (missing → 404, other client / not `a` → 400, already linked → 409 via conditional UPDATE; failure rolls the project back) |
 | GET | `/projekti` | all projects |
 | GET | `/projekti/{id}` | details; `detajet.tvsh` = VAT on `pagesa` (rate on completion date, else today; VAT off → 0); `oferta` = accepted offer (`statusi = 'a'`) linked to the project as `OfertaResponse` (latest `dataPranimit` if several), null if none |
 | GET | `/projekti/form-data` | all managers, workers, materials, clients for the create form |
@@ -302,6 +302,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.29** (2026-12-07) — `POST /projekti/create` accepts optional `idOferta` (additive): the accepted offer of the same client is linked to the new project (`id_projektit`) in the same transaction. 404 `Oferta nuk u gjet.`, 400 other client / not accepted, 409 already linked. Offer status and dates untouched. `PUT /ofertat/{id}` `{idProjektit}` still works. No DB change.
 
 - **v0.2.28** (2026-12-07) — `PrezencaResponse` adds `tap` (boolean, payroll on) and `pensioniPuntori` (employee pension % valid on `dita`, null when payroll off), so `GET /prezenca/puntori/{idPuntorit}` and `GET /prezenca` return them (additive). TAP brackets are not sent; the app calculates TAP. New `TatimService.pensioniPuntoriNeDate`. Payroll on without a valid rate → 500. No DB change.
 

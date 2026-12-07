@@ -144,6 +144,11 @@ public class ProjektiService {
 
         klienti klienti = klientiService.findKlienti(request.idKlientit());
 
+        // Optional source offer: checked before anything is saved
+        if (request.idOferta() != null) {
+            ofertaService.validoPerProjektinERi(request.idOferta(), request.idKlientit());
+        }
+
         // 4. Create project
         projekti projekti = new projekti();
 
@@ -326,7 +331,12 @@ public class ProjektiService {
             projektiMaterialiRepository.saveAll(materialet);
         }
 
-        // 9. Return created project
+        // 9. Link the source offer (same transaction: a failure here rolls the project back)
+        if (request.idOferta() != null) {
+            ofertaService.lidhMeProjektinERi(request.idOferta(), projekti);
+        }
+
+        // 10. Return created project
         return toProjektiResponse(projekti);
     }
 

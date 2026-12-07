@@ -8,6 +8,7 @@ import com.example.moler.dto.Oferta.LinkuOfertesResponse;
 import com.example.moler.dto.Oferta.NdryshoStatusinOfertesRequest;
 import com.example.moler.dto.Oferta.OfertaResponse;
 import com.example.moler.dto.Oferta.PerditesoOfertenRequest;
+import com.example.moler.exception.KonfliktException;
 import com.example.moler.exception.ResourceNotFoundException;
 import com.example.moler.model.Oferta;
 import com.example.moler.model.klienti;
@@ -114,6 +115,44 @@ public class OfertaService {
                 .stream()
                 .map(this::toResponse)
                 .toList();
+    }
+
+    /**
+     * Checks that an offer can become the source of a new project of this client:
+     * exists (404), belongs to the client (400), accepted (400), not linked yet (409).
+     * Called before the project is saved.
+     */
+    @Transactional
+    public void validoPerProjektinERi(Long idOferta, Long idKlientit) {
+
+        Oferta o = ofertaRepository.findWithDetajetById(idOferta)
+                .orElseThrow(() -> new ResourceNotFoundException("Oferta nuk u gjet."));
+
+        if (o.getKlienti() == null || !o.getKlienti().getId().equals(idKlientit)) {
+            throw new IllegalArgumentException("Oferta nuk i përket këtij klienti.");
+        }
+
+        String statusi = o.getStatusi() == null ? null : o.getStatusi().trim();
+
+        if (!Oferta.STATUSI_PRANUAR.equals(statusi)) {
+            throw new IllegalArgumentException(
+                    "Vetëm një ofertë e pranuar mund të lidhet me projektin.");
+        }
+
+        if (o.getProjekti() != null) {
+            throw new KonfliktException("Kjo ofertë është lidhur tashmë me një projekt tjetër.");
+        }
+    }
+
+    /**
+     * Links the offer to the new project inside the caller's transaction.
+     * 409 if it got linked (or left 'a') in the meantime, which rolls the project back too.
+     */
+    @Transactional
+    public void lidhMeProjektinERi(Long idOferta, projekti p) {
+        if (ofertaRepository.lidhMeProjektin(idOferta, p) == 0) {
+            throw new KonfliktException("Kjo ofertë është lidhur tashmë me një projekt tjetër.");
+        }
     }
 
     // Accepted offer (statusi 'a') linked to the project, the most recently accepted one; null if none

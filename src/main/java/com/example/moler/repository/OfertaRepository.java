@@ -65,6 +65,21 @@ public interface OfertaRepository extends JpaRepository<Oferta, Long> {
             """)
     int markoSkaduar(@Param("id") Long id, @Param("tani") LocalDateTime tani);
 
+    /**
+     * Links an accepted, still unlinked offer to a project (POST /projekti/create with idOferta).
+     * Conditional, so two creates with the same offer can't both link it. Returns 0 if not allowed (anymore).
+     * Doesn't touch statusi, so the status trigger leaves the dates alone.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            update Oferta o
+            set o.projekti = :projekti
+            where o.id = :id
+              and o.projekti is null
+              and o.statusi = 'a'
+            """)
+    int lidhMeProjektin(@Param("id") Long id, @Param("projekti") com.example.moler.model.projekti projekti);
+
     /** First view of the public page. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update Oferta o set o.dataShikimit = :tani where o.id = :id and o.dataShikimit is null")

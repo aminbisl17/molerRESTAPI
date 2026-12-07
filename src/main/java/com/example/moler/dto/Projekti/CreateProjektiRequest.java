@@ -17,7 +17,9 @@ public record CreateProjektiRequest(
         List<Long> menaxheret,
         List<Long> puntoret,
         List<MaterialRequest> materialet,
-        DetajetRequest detajet
+        DetajetRequest detajet,
+        // Optional: accepted offer of this client the project is created from; linked in the same transaction
+        Long idOferta
 ) {
 
     public record MaterialRequest(
