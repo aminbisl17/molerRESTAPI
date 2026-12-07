@@ -13,8 +13,9 @@ public interface ProjektiPrezencaPuntoretRepository
 
     List<ProjektiPrezencaPuntoret> findByProjekti_Id(Long idProjekti);
 
-    List<ProjektiPrezencaPuntoret> findAllByPuntori_IdAndProjekti_StatusiNot(
+    List<ProjektiPrezencaPuntoret> findAllByPuntori_IdAndProjekti_StatusiProjektitAndProjekti_StatusiNot(
             Long idPuntorit,
+            String statusiProjektit,
             String statusi
     );
 }
