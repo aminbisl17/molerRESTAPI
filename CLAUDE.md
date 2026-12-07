@@ -205,7 +205,7 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 | Method | Path | Access | Notes |
 |---|---|---|---|
 | POST | `/prezenca/apliko` | P | `{llojiOrarit: "f"/"h", idProjektet: [...]}` — once per day (UQ `id_puntorit, dita`); notifies the projects' managers |
-| GET | `/prezenca/form-data` | P | worker's projects for the form (only `statusi_projektit = 'a'` and `statusi != 'c'`), today's status, last day's projects |
+| GET | `/prezenca/form-data` | P | worker's projects for the form (only in-progress, `statusi = 'e'`), today's status, last day's projects |
 | DELETE | `/prezenca` | P or M | P: deletes own **today's** attendance if still `nv`. M: body `{idPrezencave}`, any status, only on own projects |
 | GET | `/prezenca/puntori/{idPuntorit}` | P (self only) or M (only own projects) | statuses `nv` + `v`; each entry has `pagesaSot` (gross day pay from `pagesa_sot`) |
 | GET | `/prezenca` | M | all attendance on manager's projects (same `PrezencaResponse`, incl. `pagesaSot`) |
@@ -302,6 +302,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.26** (2026-12-07) — Fix of v0.2.25: `GET /prezenca/form-data` now lists only the worker's projects with `statusi = 'e'` (in progress); the `statusi_projektit` filter is gone (every project has the default `a`, so it filtered nothing). `projektetEFundit` unchanged. No DB change.
 
 - **v0.2.25** (2026-12-07) — `GET /prezenca/form-data` lists only the worker's projects with `statusi_projektit = 'a'` (still excluding cancelled `statusi = 'c'`). No DB change.
 

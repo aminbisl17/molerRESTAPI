@@ -626,11 +626,11 @@ public class PrezencaService {
                     .findLatestProjektetByPuntoriId(idPuntorit, ditaFundit);
         }
 
-        // Projects assigned to this worker: only statusi_projektit = 'a', excluding cancelled ones
+        // Projects assigned to this worker: only those in progress (statusi = 'e')
         List<ProjektiPrezencaPuntoret> projektetEPuntorit =
                 projektiPrezencaRepository
-                        .findAllByPuntori_IdAndProjekti_StatusiProjektitAndProjekti_StatusiNot(
-                                idPuntorit, "a", "c"
+                        .findAllByPuntori_IdAndProjekti_Statusi(
+                                idPuntorit, "e"
                         );
 
         List<PrezencaFormDataResponse.ProjektiData> projektet =
