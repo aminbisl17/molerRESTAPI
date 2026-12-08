@@ -285,6 +285,7 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## 8. Known issues / gotchas (verify before relying on them)
 
 - `GET /projekti`, `/projekti/form-data`, `PUT /projekti/{id}` rely only on `SecurityConfig` (no controller checks); `PUT` doesn't verify the manager is assigned to the project.
+- `dbo.tenants.domain` is NULL for tenants created by `POST /auth/company/register`. Its uniqueness must be a **filtered** unique index (`UQ_tenants_domain ... WHERE domain IS NOT NULL`): a plain UNIQUE constraint allows only one NULL and made every registration after the first fail (fix: `sql/migrations/2026-12-08_tenants_domain_unique_nullable.sql`).
 - `POST /auth/company/register` is public and creates a schema + server login per call: there is no rate limit or invite check yet.
 - `dbo.tenants`, `dbo.companyauth`, `dbo.companyauth_codes`, `dbo.tatimet`, `dbo.oferta_linket` must exist **only in `dbo`**, never in tenant schemas (the template tool leaves them out). `dbo` itself still holds a copy of the tenant tables (the original single tenant): never write `dbo.` in front of a tenant table in a query, or it reads that copy instead of the tenant's.
 - `TenantService.deleteTenant(tenantKey, confirmSchemaName)` permanently deletes a tenant in one transaction: drops every object in its schema (FKs → temporal versioning off → views/procs → tables → functions → synonyms/sequences → types), the schema, the `<schema>_user` DB user, and its rows in `dbo.companyauth_codes`, `dbo.companyauth`, `dbo.tenants`; after commit drops the `<schema>_user` login in master (`loginDropped=false` if that failed). Refuses unregistered/protected schemas, a wrong confirmation, or FKs from other schemas into it. Not exposed by any endpoint.
@@ -303,6 +304,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.33** (2026-12-08) — Fix: `POST /auth/company/register` failed after the first tenant without a domain (`UQ_tenants_domain` was a plain UNIQUE constraint on nullable `dbo.tenants.domain`, only one NULL allowed). **Run `sql/migrations/2026-12-08_tenants_domain_unique_nullable.sql`** (replaces it with a filtered unique index `WHERE domain IS NOT NULL`). No code/API change.
 
 - **v0.2.32** (2026-12-08) — **API change:** `GET /menaxheri/raporti-financiar` rows now hold only `pagesa`, `dataPerfundimit`, `tvshAktiv`, `tvshPerqindja`, `kostoPuntoreve`, `kostoMaterialeve`. Removed `idProjektit`, `emriProjektit`, `lokacioni`, `idKlientit`, `emriKlientit`, `mbiemriKlientit`, `oraPerfundimit`, `tvsh`, `totali`, `fitimi` (the app calculates VAT, total and profit). No DB change.
 
