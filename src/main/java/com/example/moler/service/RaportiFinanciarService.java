@@ -3,7 +3,6 @@ package com.example.moler.service;
 import com.example.moler.dto.Raporti.RaportiFinanciarResponse;
 import com.example.moler.dto.Raporti.RaportiFinanciarResponse.ProjektiFinanciar;
 import com.example.moler.dto.Tatimet.TvshLlogaritur;
-import com.example.moler.model.klienti;
 import com.example.moler.model.projekti;
 import com.example.moler.model.projektidetajet;
 import com.example.moler.repository.PrezencaPuntoreveRepository;
@@ -16,7 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -77,39 +75,21 @@ public class RaportiFinanciarService {
 
         for (projektidetajet d : projektet) {
             projekti p = d.getProjekti();
-            klienti k = p.getKlienti();
+            LocalDate perfundimi = d.getDitaPerfundimit() == null
+                    ? null
+                    : d.getDitaPerfundimit().toLocalDate();
 
-            BigDecimal pagesa = shkalla(d.getPagesa());
-            LocalDate dataTvsh = d.getDitaPerfundimit() != null
-                    ? d.getDitaPerfundimit().toLocalDate()
-                    : sot;
             TvshLlogaritur norma = tvshSipasDates.computeIfAbsent(
-                    dataTvsh, dt -> tatimService.llogaritTvsh(new BigDecimal("100"), dt));
-            BigDecimal tvsh = pagesa.multiply(norma.perqindja())
-                    .divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
-
-            BigDecimal kostoPuntoreve = shkalla(puntoret.get(p.getId()));
-            BigDecimal kostoMaterialeve = shkalla(materialet.get(p.getId()));
-            BigDecimal totali = pagesa.add(tvsh);
-            LocalDateTime perfundimi = d.getDitaPerfundimit();
+                    perfundimi != null ? perfundimi : sot,
+                    dt -> tatimService.llogaritTvsh(new BigDecimal("100"), dt));
 
             rreshtat.add(new ProjektiFinanciar(
-                    p.getId(),
-                    p.getEmri(),
-                    p.getLokacioni(),
-                    k == null ? null : k.getId(),
-                    k == null ? null : k.getEmri(),
-                    k == null ? null : k.getMbiemri(),
-                    perfundimi == null ? null : perfundimi.toLocalDate(),
-                    perfundimi == null ? null : perfundimi.toLocalTime().withSecond(0).withNano(0),
-                    pagesa,
+                    shkalla(d.getPagesa()),
+                    perfundimi,
                     norma.tvshAktiv(),
                     norma.perqindja(),
-                    tvsh,
-                    totali,
-                    kostoPuntoreve,
-                    kostoMaterialeve,
-                    pagesa.subtract(kostoPuntoreve).subtract(kostoMaterialeve)
+                    shkalla(puntoret.get(p.getId())),
+                    shkalla(materialet.get(p.getId()))
             ));
         }
 

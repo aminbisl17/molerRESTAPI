@@ -149,7 +149,7 @@ Access rules come from `SecurityConfig` **plus** extra role checks inside contro
 | GET | `/menaxheri/data` | M | own profile |
 | PUT | `/menaxheri/update` | M (SecurityConfig + controller role check) | partial update of own profile |
 | GET | `/menaxheri/dashboard` | M | `MenaxheriDashboardResponse` (+ `pasqyraTvsh`: VAT on `pasqyra`) |
-| GET | `/menaxheri/raporti-financiar` | M | `{projektet: [...]}` of all completed projects (`statusi = 'cm'`), newest completion first, every manager sees all. Optional `?nga=&deri=` (YYYY-MM-DD, completion day, inclusive; `nga` > `deri` → 400). Per project: `idProjektit, emriProjektit, lokacioni, idKlientit, emriKlientit, mbiemriKlientit, dataPerfundimit` (date), `oraPerfundimit` (`HH:mm`), `pagesa` (no VAT), `tvshAktiv, tvshPerqindja, tvsh` (rate on completion date), `totali`, `kostoPuntoreve` (verified `pagesa_sot`; a day on several projects split evenly), `kostoMaterialeve` (`sasia × cmimi_ne_momentin_e_perdorimit`), `fitimi` (pagesa − costs). No totals: the app sums them (`RaportiFinanciarService`) |
+| GET | `/menaxheri/raporti-financiar` | M | `{projektet: [...]}` of all completed projects (`statusi = 'cm'`), newest completion first, every manager sees all. Optional `?nga=&deri=` (YYYY-MM-DD, completion day, inclusive; `nga` > `deri` → 400). Per project only: `pagesa` (no VAT), `dataPerfundimit` (date), `tvshAktiv`, `tvshPerqindja` (rate on completion date, 0 when VAT off), `kostoPuntoreve` (verified `pagesa_sot`; a day on several projects split evenly), `kostoMaterialeve` (`sasia × cmimi_ne_momentin_e_perdorimit`). No project/client details, VAT amount, totals or profit: the app calculates them (`RaportiFinanciarService`) |
 | GET | `/menaxheri/puntori` | M | all workers |
 | POST | `/menaxheri/puntori/register` | M | create worker (pozita `p`/`nm`/`m`, rrogaDitore ≥ 0, statusi defaults `a`) |
 | PUT | `/menaxheri/puntori/{id}` | M | partial update incl. `statusi` `a`/`ja`; notifies the worker (`puntori_perditesuar`): new daily wage, new position (names in `EMRAT_E_POZITAVE`), or "Te dhenat tuaja u perditesuan nga menaxheri" for other changes; nothing if nothing changed |
@@ -303,6 +303,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.32** (2026-12-08) — **API change:** `GET /menaxheri/raporti-financiar` rows now hold only `pagesa`, `dataPerfundimit`, `tvshAktiv`, `tvshPerqindja`, `kostoPuntoreve`, `kostoMaterialeve`. Removed `idProjektit`, `emriProjektit`, `lokacioni`, `idKlientit`, `emriKlientit`, `mbiemriKlientit`, `oraPerfundimit`, `tvsh`, `totali`, `fitimi` (the app calculates VAT, total and profit). No DB change.
 
 - **v0.2.31** (2026-12-08) — New `GET /menaxheri/raporti-financiar` (M): completed projects with project/client info, completion date + time, price, VAT, labor cost (verified `pagesa_sot`, shared days split evenly), material cost and profit; optional `nga`/`deri` filter; no totals in the response. New `RaportiFinanciarService`, `dto/Raporti/RaportiFinanciarResponse`, report queries in the ProjektiDetajet, ProjektiMateriali and Prezenca repositories; `SecurityConfig` adds the path to the MENAXHER matcher. Tests: `RaportiFinanciarServiceTest`. No DB change.
 

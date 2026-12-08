@@ -60,20 +60,17 @@ class RaportiFinanciarServiceTest {
         var p1 = r.projektet().get(0);
         assertEquals(bd("70.00"), p1.kostoPuntoreve());
         assertEquals(bd("150.00"), p1.kostoMaterialeve());
-        assertEquals(bd("180.00"), p1.tvsh());
-        assertEquals(bd("1180.00"), p1.totali());
-        assertEquals(bd("780.00"), p1.fitimi());
+        assertEquals(bd("1000.00"), p1.pagesa());
+        assertEquals(bd("18.00"), p1.tvshPerqindja());
         assertTrue(p1.tvshAktiv());
-        assertEquals(7L, p1.idKlientit());
 
         var p2 = r.projektet().get(1);
         assertEquals(bd("0.00"), p2.kostoPuntoreve());
         assertEquals(bd("0.00"), p2.kostoMaterialeve());
-        assertEquals(bd("500.00"), p2.fitimi());
+        assertEquals(bd("500.00"), p2.pagesa());
 
         assertEquals(2, r.projektet().size());
         assertEquals(LocalDate.of(2026, 11, 20), p1.dataPerfundimit());
-        assertEquals(java.time.LocalTime.of(10, 0), p1.oraPerfundimit());
         // rate read once for the shared completion date
         verify(tatimService, times(1)).llogaritTvsh(any(), any());
     }
@@ -87,8 +84,8 @@ class RaportiFinanciarServiceTest {
         var p = service.raporti(null, null).projektet().get(0);
 
         assertFalse(p.tvshAktiv());
-        assertEquals(bd("0.00"), p.tvsh());
-        assertEquals(bd("1000.00"), p.totali());
+        assertEquals(bd("0.00"), p.tvshPerqindja());
+        assertEquals(bd("1000.00"), p.pagesa());
     }
 
     @Test
