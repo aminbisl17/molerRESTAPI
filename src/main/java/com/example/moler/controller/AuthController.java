@@ -308,17 +308,24 @@ public ResponseEntity<?> logout(HttpServletResponse response) {
         return ResponseEntity.ok(companyTokens(id, username, tenantId));
     }
 
+    // Also returns the company's tenantKey: the client must send it as X-Tenant-ID,
+    // otherwise company-token requests fail with 403 "Tenant mismatch".
     private Map<String, String> companyTokens(
             Long id,
             String username,
             Long tenantId
     ) {
-        return Map.of(
-                "companyToken",
-                jwtUtil.generateCompanyToken(id, username, tenantId),
-                "companyRefreshToken",
-                jwtUtil.generateCompanyRefreshToken(id, username, tenantId)
+        Map<String, Object> tenant = jdbcTemplate.queryForMap(
+                "SELECT tenant_key, name FROM dbo.tenants WHERE id = ?",
+                tenantId
         );
+
+        Map<String, String> body = new java.util.LinkedHashMap<>();
+        body.put("companyToken", jwtUtil.generateCompanyToken(id, username, tenantId));
+        body.put("companyRefreshToken", jwtUtil.generateCompanyRefreshToken(id, username, tenantId));
+        body.put("tenantKey", (String) tenant.get("tenant_key"));
+        body.put("companyName", (String) tenant.get("name"));
+        return body;
     }
 
     // --------------------------------------------------

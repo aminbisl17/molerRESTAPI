@@ -82,7 +82,7 @@ Style used across the code: controllers often read the user id/role directly fro
 ### Tenant resolution — every request
 - Each company (tenant) has its **own SQL Server schema**. Central table: `dbo.tenants` (`id, tenant_key, schema_name, name, is_active, domain, created_at`).
 - `TenantFilter` reads header **`X-Tenant-ID`** (= `tenant_key`); if absent, uses the host of the `Origin` header and looks up `tenants.domain`. Missing/unknown → 400, inactive → 403.
-  Skipped for `/actuator/**`, `/auth/company/register`, `/auth/company/enrollment/verify`, and `OPTIONS`.
+  Skipped for `/actuator/**`, `/auth/company/register`, `/auth/company/login`, `/auth/company/enrollment/verify`, and `OPTIONS`.
   **Public offer link** (`/oferta/{token}`, `/public/oferta/{token}/**`): the tenant comes from the token via `dbo.oferta_linket` (`TenantService.findByOfertaLinkToken`), `X-Tenant-ID` is ignored; unknown token / inactive tenant → 404 written by the filter (HTML page or JSON).
 - The lookup (`TenantService.findByKey` / `findByDomain`) is `dbo.tenants LEFT JOIN dbo.companyauth ON TenantId` and also reads the company tax flags `tvsh_enabled` and `payroll_enabled` (missing company row = both false). **This query runs on every request: a wrong column name here breaks the whole API.**
 - It stores schema name, tenant id, key, name (`getTenantName`) and the two tax flags in `TenantContext` (ThreadLocal; `TenantContext.isTvshEnabled()` / `isPayrollEnabled()`), cleared after the request.
@@ -104,7 +104,7 @@ Style used across the code: controllers often read the user id/role directly fro
 
 ### Company onboarding flow (tables in `dbo`: `companyauth`, `companyauth_codes`)
 1. `POST /auth/company/register` `{company_name, username, password}`, **no tenant header** → `{tenantKey, companyName, username}` (201). This **creates a whole new tenant** via `TenantService.registerCompany` (see "Tenant provisioning" below); one company account per tenant.
-2. `POST /auth/company/login` → `{companyToken, companyRefreshToken}`. Renew with `POST /auth/company/refresh` `{companyRefreshToken}` (+ `X-Tenant-ID`; token tenant must match, company account must still exist with the same username) → new pair.
+2. `POST /auth/company/login` (no tenant header needed; the account is found by username across all tenants) → `{companyToken, companyRefreshToken, tenantKey, companyName}`. **The client must store `tenantKey` and send it as `X-Tenant-ID`** on every company-token request, or `JwtAuthFilter` returns 403 "Tenant mismatch". Renew with `POST /auth/company/refresh` `{companyRefreshToken}` (+ `X-Tenant-ID`; token tenant must match, company account must still exist with the same username) → same shape.
 3. `POST /auth/company/enrollment/code` (Bearer companyToken) → 6-digit code, BCrypt-hashed in DB, valid 5 min. **Dev behavior: the code is returned in the response.**
 4. `POST /auth/company/enrollment/verify` `{username, code}` (no tenant header needed) → `{tenantKey, companyName}`. The app then sends `X-Tenant-ID: tenantKey` on all requests.
 5. `POST /menaxheri/register` with the companyToken + `X-Tenant-ID` → creates managers (a new tenant has none). Managers then create workers.
@@ -304,6 +304,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.34** (2026-12-08) — Fix: after logging in as a different company the web page got 403 on `/company/me` (login gave no tenant info, so the page kept sending the old `X-Tenant-ID` → "Tenant mismatch"). `POST /auth/company/login` and `/auth/company/refresh` now also return `tenantKey` and `companyName` (additive); `TenantFilter` skips `/auth/company/login` (no `X-Tenant-ID` needed). No DB change.
 
 - **v0.2.33** (2026-12-08) — Fix: `POST /auth/company/register` failed after the first tenant without a domain (`UQ_tenants_domain` was a plain UNIQUE constraint on nullable `dbo.tenants.domain`, only one NULL allowed). **Run `sql/migrations/2026-12-08_tenants_domain_unique_nullable.sql`** (replaces it with a filtered unique index `WHERE domain IS NOT NULL`). No code/API change.
 
