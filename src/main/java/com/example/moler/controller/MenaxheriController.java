@@ -8,6 +8,7 @@ import com.example.moler.model.puntori;
 import com.example.moler.repository.MenaxheriRepository;
 import com.example.moler.repository.PuntoriRepository;
 import com.example.moler.service.DashboardService;
+import com.example.moler.service.RaportiFinanciarService;
 import com.example.moler.service.NotificationService;
 import com.example.moler.dto.Notification.Marresi;
 import com.example.moler.dto.MenaxheriDTO.UpdateMenaxheriDTO;
@@ -16,6 +17,7 @@ import com.example.moler.dto.PuntoriDTO.PuntoriResponseDTO;
 import com.example.moler.dto.PuntoriDTO.RegisterPuntoriDTO;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -23,6 +25,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +45,8 @@ public class MenaxheriController {
 
     private final NotificationService notificationService;
 
+    private final RaportiFinanciarService raportiFinanciarService;
+
 
     @Autowired
     private BCryptPasswordEncoder passwordEncoder;
@@ -51,7 +56,10 @@ public MenaxheriController(
         PuntoriRepository puntoriRepository,
         JwtUtil jwtUtil,
         DashboardService dashboardService,
-        NotificationService notificationService) {
+        NotificationService notificationService,
+        RaportiFinanciarService raportiFinanciarService) {
+
+    this.raportiFinanciarService = raportiFinanciarService;
 
     this.notificationService = notificationService;
     this.menaxheriRepository = menaxheriRepository;
@@ -87,6 +95,30 @@ public ResponseEntity<?> getDashboard(
     return ResponseEntity.ok(
             dashboardService.getMenaxheriDashboard(menaxheriId)
     );
+}
+
+// --------------------------------------------------
+// FINANCIAL REPORT (completed projects)
+// GET /menaxheri/raporti-financiar?nga=YYYY-MM-DD&deri=YYYY-MM-DD (both optional)
+// --------------------------------------------------
+
+@GetMapping("/raporti-financiar")
+public ResponseEntity<?> getRaportiFinanciar(
+        @RequestHeader("Authorization") String authorization,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate nga,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate deri) {
+
+    if (authorization == null || !authorization.startsWith("Bearer ")) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(Map.of("message", "Access token is missing"));
+    }
+
+    if (!"ROLE_MENAXHER".equals(jwtUtil.extractRole(authorization.substring(7)))) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Map.of("message", "Nevoitet qasja e menaxherit"));
+    }
+
+    return ResponseEntity.ok(raportiFinanciarService.raporti(nga, deri));
 }
 
     // --------------------------------------------------

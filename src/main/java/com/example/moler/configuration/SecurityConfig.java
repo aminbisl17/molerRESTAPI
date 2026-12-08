@@ -170,6 +170,7 @@ public class SecurityConfig {
                         "/menaxheri/data",
                         "/menaxheri/update",
                         "/menaxheri/dashboard",
+                        "/menaxheri/raporti-financiar",
                         "/notifications/**",
                         "/menaxheri/puntori/**",
                         "/projekti/**",

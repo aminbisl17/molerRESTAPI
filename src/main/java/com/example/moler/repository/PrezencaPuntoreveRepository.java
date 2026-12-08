@@ -197,4 +197,22 @@ public interface PrezencaPuntoreveRepository
             @Param("ids") List<Long> ids,
             @Param("idMenaxherit") Long idMenaxherit
     );
+
+    // Financial report: verified attendance that touches at least one completed project,
+    // one row per project worked that day (so a day split over 2 projects gives 2 rows).
+    // Row: [idPrezences, pagesaSot, idProjektit]
+    @Query("""
+        SELECT p.id, p.pagesaSot, pr.id
+        FROM PrezencaPuntoreveDetajet d
+        JOIN d.prezenca p
+        JOIN d.projekti pr
+        WHERE p.statusi = 'v'
+          AND EXISTS (
+              SELECT 1
+              FROM PrezencaPuntoreveDetajet d2
+              WHERE d2.prezenca = p
+                AND d2.projekti.statusi = 'cm'
+          )
+    """)
+    List<Object[]> findPagesatPerProjektPerfunduar();
 }
