@@ -1,0 +1,93 @@
+-- Runs after db/TenantTemplate.sql when a new tenant is created (TenantService.registerCompany).
+-- Adds what the generated template is still missing (migrations made after the last SSMS export).
+-- Every step checks first, so it is harmless once the template is re-exported and already has it.
+-- Placeholder {{SCHEMA}}, batches split on GO lines.
+
+-- ofertat: project link, status, dates (sql/migrations/2026-12-06_ofertat_statusi_projekti.sql)
+IF COL_LENGTH(N'[{{SCHEMA}}].[ofertat]', N'id_projektit') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[ofertat] ADD id_projektit BIGINT NULL;
+GO
+
+IF OBJECT_ID(N'[{{SCHEMA}}].[FK_ofertat_projekti]', N'F') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[ofertat] WITH CHECK
+        ADD CONSTRAINT FK_ofertat_projekti FOREIGN KEY (id_projektit)
+        REFERENCES [{{SCHEMA}}].[projekti] (id) ON DELETE SET NULL;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes
+               WHERE object_id = OBJECT_ID(N'[{{SCHEMA}}].[ofertat]') AND name = N'IX_ofertat_projekti')
+    CREATE NONCLUSTERED INDEX IX_ofertat_projekti ON [{{SCHEMA}}].[ofertat] (id_projektit);
+GO
+
+IF COL_LENGTH(N'[{{SCHEMA}}].[ofertat]', N'statusi') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[ofertat]
+        ADD statusi CHAR(1) NOT NULL CONSTRAINT DF_ofertat_statusi DEFAULT ('d') WITH VALUES;
+GO
+
+IF OBJECT_ID(N'[{{SCHEMA}}].[CK_ofertat_statusi]', N'C') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[ofertat] WITH CHECK
+        ADD CONSTRAINT CK_ofertat_statusi CHECK (statusi IN ('d', 's', 'a', 'r', 'e'));
+GO
+
+IF COL_LENGTH(N'[{{SCHEMA}}].[ofertat]', N'data_skadimit') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[ofertat] ADD data_skadimit DATETIME2(0) NULL;
+GO
+
+IF COL_LENGTH(N'[{{SCHEMA}}].[ofertat]', N'data_pranimit') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[ofertat] ADD data_pranimit DATETIME2(0) NULL;
+GO
+
+IF COL_LENGTH(N'[{{SCHEMA}}].[ofertat]', N'data_anulimit') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[ofertat] ADD data_anulimit DATETIME2(0) NULL;
+GO
+
+IF COL_LENGTH(N'[{{SCHEMA}}].[ofertat]', N'pershkrimi_anulimit') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[ofertat] ADD pershkrimi_anulimit NVARCHAR(MAX) NULL;
+GO
+
+CREATE OR ALTER TRIGGER [{{SCHEMA}}].[TR_ofertat_statusi_dates]
+ON [{{SCHEMA}}].[ofertat]
+AFTER INSERT, UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT UPDATE(statusi) RETURN;
+
+    UPDATE o
+    SET
+        data_pranimit =
+            CASE
+                WHEN i.statusi = 'a' AND o.data_pranimit IS NULL THEN SYSDATETIME()
+                WHEN i.statusi <> 'a'                            THEN NULL
+                ELSE o.data_pranimit
+            END,
+        data_anulimit =
+            CASE
+                WHEN i.statusi = 'r' AND o.data_anulimit IS NULL THEN SYSDATETIME()
+                WHEN i.statusi <> 'r'                            THEN NULL
+                ELSE o.data_anulimit
+            END
+    FROM [{{SCHEMA}}].[ofertat] o
+    INNER JOIN inserted i ON i.id = o.id;
+END;
+GO
+
+-- ofertat: public link (sql/migrations/2026-12-06_ofertat_linku.sql)
+IF COL_LENGTH(N'[{{SCHEMA}}].[ofertat]', N'link_token') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[ofertat] ADD link_token VARCHAR(64) NULL;
+GO
+
+IF COL_LENGTH(N'[{{SCHEMA}}].[ofertat]', N'data_krijimit_linkut') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[ofertat] ADD data_krijimit_linkut DATETIME2(0) NULL;
+GO
+
+IF COL_LENGTH(N'[{{SCHEMA}}].[ofertat]', N'data_shikimit') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[ofertat] ADD data_shikimit DATETIME2(0) NULL;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes
+               WHERE object_id = OBJECT_ID(N'[{{SCHEMA}}].[ofertat]') AND name = N'UX_ofertat_link_token')
+    CREATE UNIQUE NONCLUSTERED INDEX UX_ofertat_link_token
+        ON [{{SCHEMA}}].[ofertat] (link_token) WHERE link_token IS NOT NULL;
+GO

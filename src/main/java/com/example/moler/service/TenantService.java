@@ -102,6 +102,8 @@ public class TenantService {
         List<String> batches = new ArrayList<>();
         batches.addAll(loadBatches("db/TenantProvision.sql", schemaName));
         batches.addAll(loadBatches("db/TenantTemplate.sql", schemaName));
+        // Migrations newer than the last template export (idempotent)
+        batches.addAll(loadBatches("db/TenantPatches.sql", schemaName));
 
         DataSource dataSource = jdbcTemplate.getDataSource();
 
