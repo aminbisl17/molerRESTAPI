@@ -13,12 +13,12 @@ import java.util.Optional;
 @Repository
 public interface PagesaPuntoritRepository extends JpaRepository<PagesaPuntorit, Long> {
 
-    // The worker is loaded in the same query for the response
+    // The worker and the manager are loaded in the same query for the response
 
-    @EntityGraph(attributePaths = {"puntori"})
+    @EntityGraph(attributePaths = {"puntori", "menaxheri"})
     Optional<PagesaPuntorit> findWithPuntoriById(Long id);
 
-    @EntityGraph(attributePaths = {"puntori"})
+    @EntityGraph(attributePaths = {"puntori", "menaxheri"})
     List<PagesaPuntorit> findByPuntori_IdOrderByMuajiDesc(Long idPuntorit);
 
     // Payments of many workers at once (workers report); puntori is only read for its id

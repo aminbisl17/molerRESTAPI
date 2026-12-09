@@ -1,5 +1,6 @@
 package com.example.moler.controller;
 
+import com.example.moler.authentication.JwtUtil;
 import com.example.moler.dto.Pagesa.PagesaResponse;
 import com.example.moler.dto.Pagesa.PerditesoPagesenRequest;
 import com.example.moler.dto.Pagesa.RegjistroPagesenRequest;
@@ -17,15 +18,24 @@ import java.util.List;
 public class PagesaPuntoritController {
 
     private final PagesaPuntoritService pagesaService;
+    private final JwtUtil jwtUtil;
 
-    public PagesaPuntoritController(PagesaPuntoritService pagesaService) {
+    public PagesaPuntoritController(PagesaPuntoritService pagesaService, JwtUtil jwtUtil) {
         this.pagesaService = pagesaService;
+        this.jwtUtil = jwtUtil;
     }
 
-    // POST /pagesat — {idPuntorit, muaji, pagesaBruto, tap?, kontributiPensionit?}
+    // POST /pagesat — {idPuntorit, idMenaxherit?, pershkrimi?, muaji, pagesaBruto, tap?, kontributiPensionit?}
+    // idMenaxherit missing -> the manager from the JWT
     @PostMapping
-    public ResponseEntity<PagesaResponse> regjistro(@RequestBody RegjistroPagesenRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(pagesaService.regjistro(request));
+    public ResponseEntity<PagesaResponse> regjistro(
+            @RequestHeader("Authorization") String authorization,
+            @RequestBody RegjistroPagesenRequest request) {
+
+        Long idMenaxherit = jwtUtil.extractId(authorization.substring(7));
+
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(pagesaService.regjistro(request, idMenaxherit));
     }
 
     // GET /pagesat/puntori/{idPuntorit} — newest month first

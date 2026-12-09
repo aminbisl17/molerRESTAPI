@@ -109,3 +109,25 @@ IF OBJECT_ID(N'[{{SCHEMA}}].[pagesat_puntoreve]', N'U') IS NULL
         CONSTRAINT UQ_pagesat_puntoreve_puntori_muaji UNIQUE (id_puntorit, muaji)
     );
 GO
+
+-- pagesat_puntoreve: description + manager (sql/migrations/2026-12-09_pagesat_puntoreve_menaxheri.sql)
+IF COL_LENGTH(N'[{{SCHEMA}}].[pagesat_puntoreve]', N'pershkrimi') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[pagesat_puntoreve] ADD pershkrimi NVARCHAR(500) NULL;
+GO
+
+IF COL_LENGTH(N'[{{SCHEMA}}].[pagesat_puntoreve]', N'id_menaxherit') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[pagesat_puntoreve] ADD id_menaxherit BIGINT NULL;
+GO
+
+IF OBJECT_ID(N'[{{SCHEMA}}].[FK_pagesat_puntoreve_menaxheri]', N'F') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[pagesat_puntoreve] WITH CHECK
+        ADD CONSTRAINT FK_pagesat_puntoreve_menaxheri FOREIGN KEY (id_menaxherit)
+        REFERENCES [{{SCHEMA}}].[menaxheri] (id);
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes
+               WHERE object_id = OBJECT_ID(N'[{{SCHEMA}}].[pagesat_puntoreve]')
+                 AND name = N'IX_pagesat_puntoreve_id_menaxherit')
+    CREATE NONCLUSTERED INDEX IX_pagesat_puntoreve_id_menaxherit
+        ON [{{SCHEMA}}].[pagesat_puntoreve] (id_menaxherit);
+GO

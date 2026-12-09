@@ -14,6 +14,7 @@ import java.time.LocalDateTime;
  * One row per worker per month (UQ_pagesat_puntoreve_puntori_muaji); muaji is always
  * stored as the first day of the month. data_leshimit is set by the DB default.
  * The FK to puntori has no cascade: a worker with payments can't be deleted.
+ * menaxheri (optional) is the manager the payment is linked to; FK without cascade.
  */
 @Entity
 @Table(name = "pagesat_puntoreve")
@@ -26,6 +27,13 @@ public class PagesaPuntorit {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "id_puntorit", nullable = false, updatable = false)
     private puntori puntori;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "id_menaxherit")
+    private menaxheri menaxheri;
+
+    @Column(name = "pershkrimi", length = 500)
+    private String pershkrimi;
 
     @Column(name = "muaji", nullable = false, updatable = false)
     private LocalDate muaji;
@@ -55,6 +63,22 @@ public class PagesaPuntorit {
 
     public void setPuntori(puntori puntori) {
         this.puntori = puntori;
+    }
+
+    public menaxheri getMenaxheri() {
+        return menaxheri;
+    }
+
+    public void setMenaxheri(menaxheri menaxheri) {
+        this.menaxheri = menaxheri;
+    }
+
+    public String getPershkrimi() {
+        return pershkrimi;
+    }
+
+    public void setPershkrimi(String pershkrimi) {
+        this.pershkrimi = pershkrimi;
     }
 
     public LocalDate getMuaji() {

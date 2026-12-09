@@ -220,12 +220,12 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 ### Worker payments — `PagesaPuntoritController` `/pagesat` (M, any manager, any worker)
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/pagesat` | `{idPuntorit, muaji, pagesaBruto, tap?, kontributiPensionit?}` → 201. `muaji` stored as the 1st of the month; amounts ≥ 0, max 2 decimals; same worker + month again → 409 |
+| POST | `/pagesat` | `{idPuntorit, idMenaxherit?, pershkrimi?, muaji, pagesaBruto, tap?, kontributiPensionit?}` → 201. `idMenaxherit` missing = manager from the JWT (unknown → 404); `pershkrimi` trimmed, ≤ 500, empty → null. `muaji` stored as the 1st of the month; amounts ≥ 0, max 2 decimals; same worker + month again → 409. Notifies the worker after commit (`pagesa_leshuar`: "Paga juaj per muajin <muaj viti> eshte leshuar me date …", gross total, TAP / pension only when set; data `idPageses`, `muaji`) |
 | GET | `/pagesat/puntori/{idPuntorit}` | worker's payments, newest month first (404 if worker missing) |
-| PUT | `/pagesat/{id}` | partial: only `pagesaBruto`, `tap`, `kontributiPensionit` (null = unchanged, none → 400); worker and month can't change |
+| PUT | `/pagesat/{id}` | partial: only `pagesaBruto`, `tap`, `kontributiPensionit` (null = unchanged, none → 400); worker, month, manager, description can't change. No notification |
 | DELETE | `/pagesat/{id}` | → 204 |
 
-Response: `{id, idPuntorit, emri, mbiemri, muaji, pagesaBruto, tap, kontributiPensionit, dataLeshimit}`.
+Response: `{id, idPuntorit, emri, mbiemri, idMenaxherit, emriMenaxherit, mbiemriMenaxherit, pershkrimi, muaji, pagesaBruto, tap, kontributiPensionit, dataLeshimit}` (manager fields / `pershkrimi` null when not set). The `pagesat` list in `/prezenca/raporti-puntoreve` doesn't include manager / description.
 
 ### Requests — `KerkesaController` `/kerkesat` (P and M)
 | Method | Path | Access | Notes |
@@ -266,7 +266,7 @@ Response: `{id, idPuntorit, emri, mbiemri, muaji, pagesaBruto, tap, kontributiPe
 | `Kerkesa` | `kerkesat` | puntori (not updatable), menaxheri, titulli, pershkrimi, statusi, pershkrimi_aprovimit, pershkrimi_anulimit; **decision dates set by DB trigger** |
 | `Njoftim` | `njoftimet` | exactly one of id_puntorit / id_menaxherit; tipi, titulli (≤100), mesazhi (≤500), data_json, eshte_lexuar, data_leximit |
 | `Oferta` | `ofertat` | price quote: FK `id_menaxherit`, `id_klientit` (both nullable, DB `ON DELETE CASCADE`), lokacioni, siperfaqja DECIMAL(10,2), ambienti, pershkrimi NVARCHAR(MAX) (optional, no length limit), pagesa DECIMAL(18,2), `TVSH` INT, data_krijimit (DB default, read back via `@Generated`), `id_projektit` (nullable FK → `projekti`, `ON DELETE SET NULL`), `statusi` CHAR(1) default `d` (CK: `d`/`s`/`a`/`r`/`e`), `data_skadimit`, `data_pranimit` / `data_anulimit` (**set by trigger `TR_ofertat_statusi_dates`** when statusi becomes `a` / `r`, cleared when it leaves; read back via `@Generated` on insert+update), `pershkrimi_anulimit` NVARCHAR(MAX), `link_token` VARCHAR(64) (unique filtered index), `data_krijimit_linkut`, `data_shikimit`. Base table in `TenantTemplate.sql`; existing tenants: `sql/migrations/2026-12-04_ofertat.sql`, then `2026-12-06_ofertat_statusi_projekti.sql` and `2026-12-06_ofertat_linku.sql` (**not in the template yet: re-export it**) |
-| `PagesaPuntorit` | `pagesat_puntoreve` | monthly worker payment: FK `id_puntorit` → `puntori` (**no cascade**: a worker with payments can't be deleted → 400), `muaji` DATE (always the 1st), `pagesa_bruto` DECIMAL(18,2), `TAP` DECIMAL(18,2) null, `kontributi_pensionit` **INT** null, `data_leshimit` (DB default `SYSDATETIME()`, read back via `@Generated`). `UQ_pagesat_puntoreve_puntori_muaji` = one per worker per month. Existing tenants: added by hand (record: `sql/migrations/2026-12-09_pagesat_puntoreve.sql`); new tenants: `db/TenantPatches.sql` (**not in the template yet: re-export it**) |
+| `PagesaPuntorit` | `pagesat_puntoreve` | monthly worker payment: FK `id_puntorit` → `puntori` (**no cascade**: a worker with payments can't be deleted → 400), optional `id_menaxherit` BIGINT (FK `FK_pagesat_puntoreve_menaxheri` → `menaxheri`, no cascade: a manager linked to payments can't be deleted; index `IX_pagesat_puntoreve_id_menaxherit`), `pershkrimi` NVARCHAR(500) null, `muaji` DATE (always the 1st), `pagesa_bruto` DECIMAL(18,2), `TAP` DECIMAL(18,2) null, `kontributi_pensionit` **INT** null, `data_leshimit` (DB default `SYSDATETIME()`, read back via `@Generated`). `UQ_pagesat_puntoreve_puntori_muaji` = one per worker per month. Existing tenants: added by hand (record: `sql/migrations/2026-12-09_pagesat_puntoreve.sql`, `2026-12-09_pagesat_puntoreve_menaxheri.sql`); new tenants: `db/TenantPatches.sql` (**not in the template yet: re-export it**) |
 | `PushToken` | `push_tokens` | expo_token (unique), platform, owner = one worker or one manager |
 
 Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) are filled by the DB — never set them from Java. Schema changes must be done in SQL Server by hand (and in every tenant schema). Migration scripts are kept in `sql/migrations/` (named `YYYY-MM-DD_<name>.sql`, re-runnable, not run automatically).
@@ -285,7 +285,7 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 | `kerkesa.statusi` | `w` waiting, `a` approved, `d` declined |
 | `ofertat.statusi` | `d` draft (default), `s` sent, `a` accepted, `r` rejected, `e` expired |
 | `push_tokens.platform` | `a` android, `i` ios |
-| `njoftim.tipi` | `prezenca_e_re`, `prezenca_verifikuar`, `prezenca_anuluar`, `prezenca_fshire`, `kerkesa_e_re`, `kerkesa_e_aprovuar`, `kerkesa_e_refuzuar`, `puntori_perditesuar`, `oferta_pranuar`, `oferta_refuzuar`; `null` = manual message |
+| `njoftim.tipi` | `prezenca_e_re`, `prezenca_verifikuar`, `prezenca_anuluar`, `prezenca_fshire`, `kerkesa_e_re`, `kerkesa_e_aprovuar`, `kerkesa_e_refuzuar`, `puntori_perditesuar`, `oferta_pranuar`, `oferta_refuzuar`, `pagesa_leshuar`; `null` = manual message |
 
 ## 7. Cross-cutting behavior
 
@@ -316,6 +316,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.38** (2026-12-09) — Payments get a manager and a description: `pagesat_puntoreve.id_menaxherit` (BIGINT null, FK → `menaxheri`, index) and `pershkrimi` NVARCHAR(500) null (already added by hand; record `sql/migrations/2026-12-09_pagesat_puntoreve_menaxheri.sql`; new tenants via `db/TenantPatches.sql`). `POST /pagesat` accepts `idMenaxherit?` (default: JWT manager) and `pershkrimi?`; payment responses add `idMenaxherit`, `emriMenaxherit`, `mbiemriMenaxherit`, `pershkrimi` (additive). Registering a payment notifies the worker (`pagesa_leshuar`). New `OfertaFormat.muajiViti`. Tests extended in `PagesaPuntoritServiceTest`.
 
 - **v0.2.37** (2026-12-09) — Worker payments: new table `pagesat_puntoreve` (already added by hand in every tenant schema; record `sql/migrations/2026-12-09_pagesat_puntoreve.sql`; new tenants get it from `db/TenantPatches.sql`). New `PagesaPuntorit` entity, repository, `PagesaPuntoritService`, `PagesaPuntoritController`: `POST /pagesat`, `GET /pagesat/puntori/{id}`, `PUT /pagesat/{id}`, `DELETE /pagesat/{id}` (M). New `GET /prezenca/raporti-puntoreve` (M): current-month totals + each worker's verified days, projects, shift, `pagesaSot` and payment history; `tap` / `pensioniPuntori` on the body. `SecurityConfig`: `/pagesat/**` and the new report path → MENAXHER. Tests: `PagesaPuntoritServiceTest`.
 

@@ -9,6 +9,10 @@ public record PagesaResponse(
         Long idPuntorit,
         String emri,
         String mbiemri,
+        Long idMenaxherit,            // null if the payment has no manager
+        String emriMenaxherit,        // null if the payment has no manager
+        String mbiemriMenaxherit,     // null if the payment has no manager
+        String pershkrimi,            // null if not set
         LocalDate muaji,              // first day of the month
         BigDecimal pagesaBruto,
         BigDecimal tap,               // null if not set

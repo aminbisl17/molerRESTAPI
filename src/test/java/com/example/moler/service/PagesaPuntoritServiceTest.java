@@ -2,6 +2,8 @@ package com.example.moler.service;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 import com.example.moler.dto.Pagesa.PagesaResponse;
@@ -25,12 +27,26 @@ class PagesaPuntoritServiceTest {
 
     private final PagesaPuntoritRepository pagesaRepository = mock(PagesaPuntoritRepository.class);
     private final PuntoriRepository puntoriRepository = mock(PuntoriRepository.class);
-    private final PagesaPuntoritService service = new PagesaPuntoritService(pagesaRepository, puntoriRepository);
+    private final NotificationService notificationService = mock(NotificationService.class);
+    private final com.example.moler.repository.MenaxheriRepository menaxheriRepository =
+            mock(com.example.moler.repository.MenaxheriRepository.class);
+    private final PagesaPuntoritService service =
+            new PagesaPuntoritService(pagesaRepository, puntoriRepository, notificationService, menaxheriRepository);
 
     private final puntori puntor = new puntori();
 
+    // Logged-in manager id 1
+    private PagesaResponse regjistro(RegjistroPagesenRequest r) {
+        return service.regjistro(r, 1L);
+    }
+
     @BeforeEach
     void setUp() {
+        com.example.moler.model.menaxheri m = new com.example.moler.model.menaxheri();
+        m.setId(1L);
+        m.setEmri("Besa");
+        m.setMbiemri("Gashi");
+        when(menaxheriRepository.findById(1L)).thenReturn(Optional.of(m));
         puntor.setId(7L);
         puntor.setEmri("Arben");
         puntor.setMbiemri("Krasniqi");
@@ -41,37 +57,72 @@ class PagesaPuntoritServiceTest {
 
     @Test
     void regjistro_normalizesMonthToFirstDay() {
-        PagesaResponse r = service.regjistro(new RegjistroPagesenRequest(
-                7L, LocalDate.of(2026, 12, 17), new BigDecimal("900"), new BigDecimal("12.5"), 45));
+        PagesaResponse r = regjistro(new RegjistroPagesenRequest(7L, null, null, LocalDate.of(2026, 12, 17), new BigDecimal("900"), new BigDecimal("12.5"), 45));
 
         assertEquals(LocalDate.of(2026, 12, 1), r.muaji());
         assertEquals(new BigDecimal("900.00"), r.pagesaBruto());
         assertEquals(new BigDecimal("12.50"), r.tap());
         assertEquals(45, r.kontributiPensionit());
         assertEquals("Arben", r.emri());
+        verify(notificationService).dergo(any(), eq("Paga u leshua"), anyString(), any());
+    }
+
+    @Test
+    void mesazhi_showsTapAndPensionOnlyWhenSet() {
+        PagesaPuntorit p = new PagesaPuntorit();
+        p.setMuaji(LocalDate.of(2026, 12, 1));
+        p.setPagesaBruto(new BigDecimal("450"));
+
+        assertEquals("Paga juaj per muajin dhjetor 2026 eshte leshuar. Totali bruto: 450,00 €.",
+                PagesaPuntoritService.mesazhiIPages(p));
+
+        p.setTap(new BigDecimal("20"));
+        p.setKontributiPensionit(22);
+        assertEquals("Paga juaj per muajin dhjetor 2026 eshte leshuar. Totali bruto: 450,00 €."
+                        + " TAP: 20,00 €. Kontributi pensional: 22,00 €.",
+                PagesaPuntoritService.mesazhiIPages(p));
+    }
+
+    @Test
+    void regjistro_managerFromJwtAndDescription() {
+        PagesaResponse r = regjistro(new RegjistroPagesenRequest(
+                7L, null, "  Paga e nentorit  ", LocalDate.of(2026, 11, 1), new BigDecimal("900"), null, null));
+
+        assertEquals(1L, r.idMenaxherit());
+        assertEquals("Besa", r.emriMenaxherit());
+        assertEquals("Gashi", r.mbiemriMenaxherit());
+        assertEquals("Paga e nentorit", r.pershkrimi());
+    }
+
+    @Test
+    void regjistro_unknownManager_notFound() {
+        assertThrows(ResourceNotFoundException.class, () -> regjistro(new RegjistroPagesenRequest(
+                7L, 42L, null, LocalDate.of(2026, 11, 1), new BigDecimal("900"), null, null)));
+        assertThrows(IllegalArgumentException.class, () -> regjistro(new RegjistroPagesenRequest(
+                7L, null, "x".repeat(501), LocalDate.of(2026, 11, 1), new BigDecimal("900"), null, null)));
     }
 
     @Test
     void regjistro_sameMonthTwice_conflict() {
         when(pagesaRepository.existsByPuntori_IdAndMuaji(7L, LocalDate.of(2026, 12, 1))).thenReturn(true);
 
-        assertThrows(KonfliktException.class, () -> service.regjistro(new RegjistroPagesenRequest(
-                7L, LocalDate.of(2026, 12, 5), new BigDecimal("900"), null, null)));
+        assertThrows(KonfliktException.class, () -> regjistro(new RegjistroPagesenRequest(7L, null, null, LocalDate.of(2026, 12, 5), new BigDecimal("900"), null, null)));
         verify(pagesaRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(notificationService);
     }
 
     @Test
     void regjistro_validation() {
-        assertThrows(ResourceNotFoundException.class, () -> service.regjistro(
-                new RegjistroPagesenRequest(99L, LocalDate.of(2026, 12, 1), BigDecimal.TEN, null, null)));
-        assertThrows(IllegalArgumentException.class, () -> service.regjistro(
-                new RegjistroPagesenRequest(7L, LocalDate.of(2026, 12, 1), null, null, null)));
-        assertThrows(IllegalArgumentException.class, () -> service.regjistro(
-                new RegjistroPagesenRequest(7L, LocalDate.of(2026, 12, 1), new BigDecimal("-1"), null, null)));
-        assertThrows(IllegalArgumentException.class, () -> service.regjistro(
-                new RegjistroPagesenRequest(7L, LocalDate.of(2026, 12, 1), new BigDecimal("1.234"), null, null)));
-        assertThrows(IllegalArgumentException.class, () -> service.regjistro(
-                new RegjistroPagesenRequest(7L, LocalDate.of(2026, 12, 1), BigDecimal.TEN, null, -5)));
+        assertThrows(ResourceNotFoundException.class, () -> regjistro(
+                new RegjistroPagesenRequest(99L, null, null, LocalDate.of(2026, 12, 1), BigDecimal.TEN, null, null)));
+        assertThrows(IllegalArgumentException.class, () -> regjistro(
+                new RegjistroPagesenRequest(7L, null, null, LocalDate.of(2026, 12, 1), null, null, null)));
+        assertThrows(IllegalArgumentException.class, () -> regjistro(
+                new RegjistroPagesenRequest(7L, null, null, LocalDate.of(2026, 12, 1), new BigDecimal("-1"), null, null)));
+        assertThrows(IllegalArgumentException.class, () -> regjistro(
+                new RegjistroPagesenRequest(7L, null, null, LocalDate.of(2026, 12, 1), new BigDecimal("1.234"), null, null)));
+        assertThrows(IllegalArgumentException.class, () -> regjistro(
+                new RegjistroPagesenRequest(7L, null, null, LocalDate.of(2026, 12, 1), BigDecimal.TEN, null, -5)));
     }
 
     @Test

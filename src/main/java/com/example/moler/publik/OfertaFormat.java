@@ -55,6 +55,14 @@ public final class OfertaFormat {
         return d.getDayOfMonth() + " " + MUAJT[d.getMonthValue() - 1] + " " + d.getYear();
     }
 
+    /** "dhjetor 2026" */
+    public static String muajiViti(java.time.LocalDate d) {
+        if (d == null) {
+            return "";
+        }
+        return MUAJT[d.getMonthValue() - 1] + " " + d.getYear();
+    }
+
     /** "6 dhjetor 2026, 14:30" */
     public static String dataOra(LocalDateTime d) {
         if (d == null) {
