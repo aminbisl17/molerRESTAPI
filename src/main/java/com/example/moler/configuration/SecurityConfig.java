@@ -176,7 +176,9 @@ public class SecurityConfig {
                         "/projekti/**",
                         "/klienti/**",
                         "/ofertat",
-                        "/ofertat/**"
+                        "/ofertat/**",
+                        "/pagesat",
+                        "/pagesat/**"
                 ).hasRole("MENAXHER")
 
                 // PUNTOR ENDPOINTS
@@ -191,7 +193,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET,
                         "/prezenca",
                         "/prezenca/nv",
-                        "/prezenca/raporti-mujor"
+                        "/prezenca/raporti-mujor",
+                        "/prezenca/raporti-puntoreve"
                 ).hasRole("MENAXHER")
 
                 .requestMatchers("/prezenca/**").hasAnyRole("PUNTOR", "MENAXHER")

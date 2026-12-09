@@ -180,6 +180,23 @@ public interface PrezencaPuntoreveRepository
             @Param("deri") LocalDate deri
     );
 
+    // Verified attendance of all workers in [nga, deri], with worker and projects,
+    // ordered by worker name, then day (GET /prezenca/raporti-puntoreve)
+    @Query("""
+        SELECT DISTINCT p
+        FROM prezencapuntoreve p
+        JOIN FETCH p.puntori pu
+        LEFT JOIN FETCH p.detajet d
+        LEFT JOIN FETCH d.projekti
+        WHERE p.statusi = 'v'
+          AND p.dita BETWEEN :nga AND :deri
+        ORDER BY pu.emri, pu.mbiemri, pu.id, p.dita
+    """)
+    List<prezencapuntoreve> findVerifikuaraMeDetajeNeInterval(
+            @Param("nga") LocalDate nga,
+            @Param("deri") LocalDate deri
+    );
+
     // Of the given ids, the attendance that includes at least one of this manager's projects
     @Query("""
         SELECT p

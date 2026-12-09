@@ -212,9 +212,20 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 | GET | `/prezenca` | M | all attendance on manager's projects (same `PrezencaResponse`, incl. `pagesaSot`, `tap`, `pensioniPuntori`) |
 | GET | `/prezenca/nv` | M | unverified on manager's projects |
 | GET | `/prezenca/raporti-mujor` | M | current-month report for all workers: verified days (half = 0.5), sum of `pagesa_sot` (gross) and `paga` (pension/TAP/net/employer cost via `TatimService`; no deductions when payroll is off) |
+| GET | `/prezenca/raporti-puntoreve` | M | current month, verified days only, all workers: `{muaji, nrPuntoreve, pagatEAkumuluara (sum pagesa_sot), ditetGjithsej (half = 0.5), tap (payroll on), pensioniPuntori (% on the 1st, null when payroll off), puntoret[]}`; each worker `{idPuntorit, emri, mbiemri, pozita, ditetEPunes, pagesaTotale, ditet[{idPrezences, dita, llojiOrarit, pagesaSot, projektet[{idProjektit, emriProjektit}]}], pagesat[{idPageses, muaji, dataLeshimit, pagesaBruto, tap, kontributiPensionit}]}` (`pagesat` = all rows from `pagesat_puntoreve`, newest first). Only workers with a verified day this month appear |
 | PATCH | `/prezenca/v` | M | verify `{idPrezencave}` (must be `nv`, on manager's projects) |
 | PATCH | `/prezenca/c` | M | cancel `{idPrezencave, arsyejaAnulimit}` (must be `nv`) |
 | PATCH | `/prezenca/{id}` | M | edit `statusi`, `llojiOrarit`, `idProjektet`, reason; notifies worker |
+
+### Worker payments — `PagesaPuntoritController` `/pagesat` (M, any manager, any worker)
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/pagesat` | `{idPuntorit, muaji, pagesaBruto, tap?, kontributiPensionit?}` → 201. `muaji` stored as the 1st of the month; amounts ≥ 0, max 2 decimals; same worker + month again → 409 |
+| GET | `/pagesat/puntori/{idPuntorit}` | worker's payments, newest month first (404 if worker missing) |
+| PUT | `/pagesat/{id}` | partial: only `pagesaBruto`, `tap`, `kontributiPensionit` (null = unchanged, none → 400); worker and month can't change |
+| DELETE | `/pagesat/{id}` | → 204 |
+
+Response: `{id, idPuntorit, emri, mbiemri, muaji, pagesaBruto, tap, kontributiPensionit, dataLeshimit}`.
 
 ### Requests — `KerkesaController` `/kerkesat` (P and M)
 | Method | Path | Access | Notes |
@@ -255,6 +266,7 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 | `Kerkesa` | `kerkesat` | puntori (not updatable), menaxheri, titulli, pershkrimi, statusi, pershkrimi_aprovimit, pershkrimi_anulimit; **decision dates set by DB trigger** |
 | `Njoftim` | `njoftimet` | exactly one of id_puntorit / id_menaxherit; tipi, titulli (≤100), mesazhi (≤500), data_json, eshte_lexuar, data_leximit |
 | `Oferta` | `ofertat` | price quote: FK `id_menaxherit`, `id_klientit` (both nullable, DB `ON DELETE CASCADE`), lokacioni, siperfaqja DECIMAL(10,2), ambienti, pershkrimi NVARCHAR(MAX) (optional, no length limit), pagesa DECIMAL(18,2), `TVSH` INT, data_krijimit (DB default, read back via `@Generated`), `id_projektit` (nullable FK → `projekti`, `ON DELETE SET NULL`), `statusi` CHAR(1) default `d` (CK: `d`/`s`/`a`/`r`/`e`), `data_skadimit`, `data_pranimit` / `data_anulimit` (**set by trigger `TR_ofertat_statusi_dates`** when statusi becomes `a` / `r`, cleared when it leaves; read back via `@Generated` on insert+update), `pershkrimi_anulimit` NVARCHAR(MAX), `link_token` VARCHAR(64) (unique filtered index), `data_krijimit_linkut`, `data_shikimit`. Base table in `TenantTemplate.sql`; existing tenants: `sql/migrations/2026-12-04_ofertat.sql`, then `2026-12-06_ofertat_statusi_projekti.sql` and `2026-12-06_ofertat_linku.sql` (**not in the template yet: re-export it**) |
+| `PagesaPuntorit` | `pagesat_puntoreve` | monthly worker payment: FK `id_puntorit` → `puntori` (**no cascade**: a worker with payments can't be deleted → 400), `muaji` DATE (always the 1st), `pagesa_bruto` DECIMAL(18,2), `TAP` DECIMAL(18,2) null, `kontributi_pensionit` **INT** null, `data_leshimit` (DB default `SYSDATETIME()`, read back via `@Generated`). `UQ_pagesat_puntoreve_puntori_muaji` = one per worker per month. Existing tenants: added by hand (record: `sql/migrations/2026-12-09_pagesat_puntoreve.sql`); new tenants: `db/TenantPatches.sql` (**not in the template yet: re-export it**) |
 | `PushToken` | `push_tokens` | expo_token (unique), platform, owner = one worker or one manager |
 
 Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) are filled by the DB — never set them from Java. Schema changes must be done in SQL Server by hand (and in every tenant schema). Migration scripts are kept in `sql/migrations/` (named `YYYY-MM-DD_<name>.sql`, re-runnable, not run automatically).
@@ -304,6 +316,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.37** (2026-12-09) — Worker payments: new table `pagesat_puntoreve` (already added by hand in every tenant schema; record `sql/migrations/2026-12-09_pagesat_puntoreve.sql`; new tenants get it from `db/TenantPatches.sql`). New `PagesaPuntorit` entity, repository, `PagesaPuntoritService`, `PagesaPuntoritController`: `POST /pagesat`, `GET /pagesat/puntori/{id}`, `PUT /pagesat/{id}`, `DELETE /pagesat/{id}` (M). New `GET /prezenca/raporti-puntoreve` (M): current-month totals + each worker's verified days, projects, shift, `pagesaSot` and payment history; `tap` / `pensioniPuntori` on the body. `SecurityConfig`: `/pagesat/**` and the new report path → MENAXHER. Tests: `PagesaPuntoritServiceTest`.
 
 - **v0.2.36** (2026-12-08) — New SSMS script `sql/tools/delete_tenant.sql`: deletes one tenant by hand (schema objects, schema, DB user, `dbo` rows in FK order) with a schema-name confirmation; the login is dropped separately on master. No app/API change.
 

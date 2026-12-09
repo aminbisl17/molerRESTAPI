@@ -91,3 +91,21 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes
     CREATE UNIQUE NONCLUSTERED INDEX UX_ofertat_link_token
         ON [{{SCHEMA}}].[ofertat] (link_token) WHERE link_token IS NOT NULL;
 GO
+
+-- pagesat_puntoreve: monthly worker payments (sql/migrations/2026-12-09_pagesat_puntoreve.sql)
+IF OBJECT_ID(N'[{{SCHEMA}}].[pagesat_puntoreve]', N'U') IS NULL
+    CREATE TABLE [{{SCHEMA}}].[pagesat_puntoreve] (
+        id                   BIGINT IDENTITY(1,1) NOT NULL,
+        id_puntorit          BIGINT        NOT NULL,
+        muaji                DATE          NOT NULL,
+        pagesa_bruto         DECIMAL(18,2) NOT NULL,
+        TAP                  DECIMAL(18,2) NULL,
+        kontributi_pensionit INT           NULL,
+        data_leshimit        DATETIME2     NOT NULL
+            CONSTRAINT DF_pagesat_puntoreve_data_leshimit DEFAULT (SYSDATETIME()),
+        CONSTRAINT PK_pagesat_puntoreve PRIMARY KEY (id),
+        CONSTRAINT FK_pagesat_puntoreve_puntori FOREIGN KEY (id_puntorit)
+            REFERENCES [{{SCHEMA}}].[puntori] (id),
+        CONSTRAINT UQ_pagesat_puntoreve_puntori_muaji UNIQUE (id_puntorit, muaji)
+    );
+GO

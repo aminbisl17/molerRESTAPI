@@ -113,6 +113,24 @@ public ResponseEntity<?> getRaportiMujor(
     return ResponseEntity.ok(prezencaService.getRaportiMujor());
 }
 
+// Workers report for the current month: totals + each worker's days, projects, pay (manager only)
+@GetMapping("/raporti-puntoreve")
+public ResponseEntity<?> getRaportiPuntoreve(
+        @RequestHeader("Authorization") String authorization) {
+
+    if (authorization == null || !authorization.startsWith("Bearer ")) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(Map.of("message", "Access token is missing"));
+    }
+
+    if (!"ROLE_MENAXHER".equals(jwtUtil.extractRole(authorization.substring(7)))) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Map.of("message", "Nevoitet qasja e menaxherit"));
+    }
+
+    return ResponseEntity.ok(prezencaService.getRaportiPuntoreve());
+}
+
 @GetMapping("/puntori/{idPuntorit}")
 public ResponseEntity<?> getPrezencatEPuntorit(
         @RequestHeader("Authorization") String authorization,

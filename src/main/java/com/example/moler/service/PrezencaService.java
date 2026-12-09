@@ -7,11 +7,13 @@ import com.example.moler.dto.Prezenca.PrezencaFormDataResponse;
 import com.example.moler.dto.Prezenca.PrezencaPaVerifikuarResponse;
 import com.example.moler.dto.Prezenca.PrezencaResponse;
 import com.example.moler.dto.Prezenca.RaportiMujorResponse;
+import com.example.moler.dto.Prezenca.RaportiPuntoreveResponse;
 import com.example.moler.exception.ResourceNotFoundException;
 import com.example.moler.model.ProjektiPrezencaPuntoret;
 import com.example.moler.model.prezencapuntoreve;
 import com.example.moler.model.projekti;
 import com.example.moler.model.puntori;
+import com.example.moler.repository.PagesaPuntoritRepository;
 import com.example.moler.repository.PrezencaPuntoreveRepository;
 import com.example.moler.repository.ProjektiPrezencaMenaxheretRepository;
 import com.example.moler.repository.ProjektiPrezencaPuntoretRepository;
@@ -52,6 +54,7 @@ public class PrezencaService {
     private final ProjektiPrezencaMenaxheretRepository projektiMenaxheretRepository;
     private final NotificationService notificationService;
     private final TatimService tatimService;
+    private final PagesaPuntoritRepository pagesaPuntoritRepository;
 
     private static final Logger log = LoggerFactory.getLogger(PrezencaService.class);
 
@@ -62,9 +65,11 @@ public class PrezencaService {
             ProjektiPrezencaPuntoretRepository projektiPrezencaRepository,
             ProjektiPrezencaMenaxheretRepository projektiMenaxheretRepository,
             NotificationService notificationService,
-            TatimService tatimService
+            TatimService tatimService,
+            PagesaPuntoritRepository pagesaPuntoritRepository
     ) {
         this.tatimService = tatimService;
+        this.pagesaPuntoritRepository = pagesaPuntoritRepository;
         this.prezencaRepository = prezencaRepository;
         this.projektiRepository = projektiRepository;
         this.puntoriRepository = puntoriRepository;
@@ -697,5 +702,84 @@ public class PrezencaService {
                     );
                 })
                 .toList();
+    }
+
+    // Workers report for the current month: totals, then each worker with their
+    // verified days, projects, shift type and pagesa_sot. Only verified ("v") days count.
+    @Transactional(readOnly = true)
+    public RaportiPuntoreveResponse getRaportiPuntoreve() {
+
+        YearMonth muaji = YearMonth.now(ZoneId.of("Europe/Skopje"));
+        LocalDate dita1 = muaji.atDay(1);
+
+        // Ordered by worker, then day
+        List<prezencapuntoreve> prezencat =
+                prezencaRepository.findVerifikuaraMeDetajeNeInterval(dita1, muaji.atEndOfMonth());
+
+        Map<Long, List<prezencapuntoreve>> sipasPuntorit = new java.util.LinkedHashMap<>();
+        for (prezencapuntoreve p : prezencat) {
+            sipasPuntorit.computeIfAbsent(p.getPuntori().getId(), k -> new ArrayList<>()).add(p);
+        }
+
+        // Every stored payment of these workers, newest month first, in one query
+        Map<Long, List<RaportiPuntoreveResponse.PagesaData>> pagesatSipasPuntorit = new HashMap<>();
+        if (!sipasPuntorit.isEmpty()) {
+            pagesaPuntoritRepository
+                    .findByPuntori_IdInOrderByMuajiDesc(sipasPuntorit.keySet())
+                    .forEach(pg -> pagesatSipasPuntorit
+                            .computeIfAbsent(pg.getPuntori().getId(), k -> new ArrayList<>())
+                            .add(new RaportiPuntoreveResponse.PagesaData(
+                                    pg.getId(), pg.getMuaji(), pg.getDataLeshimit(),
+                                    pg.getPagesaBruto(), pg.getTap(), pg.getKontributiPensionit())));
+        }
+
+        double ditetGjithsej = 0;
+        BigDecimal pagatGjithsej = BigDecimal.ZERO;
+        List<RaportiPuntoreveResponse.PuntoriRaport> puntoret = new ArrayList<>();
+
+        for (List<prezencapuntoreve> ditetEPuntorit : sipasPuntorit.values()) {
+
+            puntori pu = ditetEPuntorit.get(0).getPuntori();
+            double ditet = 0;
+            BigDecimal pagesa = BigDecimal.ZERO;
+            List<RaportiPuntoreveResponse.DitaPunes> ditetDto = new ArrayList<>();
+
+            for (prezencapuntoreve p : ditetEPuntorit) {
+
+                ditet += "h".equals(p.getLlojiOrarit()) ? 0.5 : 1.0;
+                BigDecimal pagesaSot = p.getPagesaSot() == null ? BigDecimal.ZERO : p.getPagesaSot();
+                pagesa = pagesa.add(pagesaSot);
+
+                List<RaportiPuntoreveResponse.ProjektiData> projektet = p.getDetajet().stream()
+                        .map(d -> d.getProjekti())
+                        .filter(pr -> pr != null) // rows without a project are skipped
+                        .map(pr -> new RaportiPuntoreveResponse.ProjektiData(pr.getId(), pr.getEmri()))
+                        .toList();
+
+                ditetDto.add(new RaportiPuntoreveResponse.DitaPunes(
+                        p.getId(), p.getDita(), p.getLlojiOrarit(), p.getPagesaSot(), projektet));
+            }
+
+            pagesa = pagesa.setScale(2, RoundingMode.HALF_UP);
+            ditetGjithsej += ditet;
+            pagatGjithsej = pagatGjithsej.add(pagesa);
+
+            puntoret.add(new RaportiPuntoreveResponse.PuntoriRaport(
+                    pu.getId(), pu.getEmri(), pu.getMbiemri(), pu.getPozita(),
+                    ditet, pagesa, ditetDto,
+                    pagesatSipasPuntorit.getOrDefault(pu.getId(), List.of())));
+        }
+
+        boolean tap = TenantContext.isPayrollEnabled();
+
+        return new RaportiPuntoreveResponse(
+                dita1,
+                puntoret.size(),
+                pagatGjithsej.setScale(2, RoundingMode.HALF_UP),
+                ditetGjithsej,
+                tap,
+                tap ? tatimService.pensioniPuntoriNeDate(dita1) : null,
+                puntoret
+        );
     }
 }
