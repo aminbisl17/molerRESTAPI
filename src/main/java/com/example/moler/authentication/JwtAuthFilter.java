@@ -55,7 +55,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
         // Skip company authentication routes.
         // AuthController validates COMPANY_ACCESS tokens there itself.
-        if (path.startsWith("/auth/company/")) {
+        if (path.startsWith("/auth/company/") || path.startsWith("/webhooks/whatsapp")) {
             filterChain.doFilter(request, response);
             return;
         }

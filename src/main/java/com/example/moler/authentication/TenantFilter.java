@@ -37,6 +37,7 @@ public class TenantFilter extends OncePerRequestFilter {
                 || path.startsWith("/auth/company/enrollment/verify")
                 || path.startsWith("/auth/company/register") // creates the tenant
                 || path.startsWith("/auth/company/login")    // tenant comes from the account
+                || path.startsWith("/webhooks/whatsapp")     // Meta webhook, no tenant
                 || "OPTIONS".equalsIgnoreCase(request.getMethod());
     }
 

@@ -156,6 +156,9 @@ public class SecurityConfig {
         "/oferta/*",
         "/public/oferta/**",
 
+        // WhatsApp Cloud API webhook (Meta): checked with the verify token
+        "/webhooks/whatsapp",
+
         // Spring's error page: unhandled exceptions are forwarded here without
         // the JWT auth, so without this every 500 would show up as 403
         "/error"

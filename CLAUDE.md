@@ -60,6 +60,7 @@ Code, DB columns and API fields are in **Albanian**. Glossary:
 | `SECRET_KEY` | HMAC key for JWT signing (HS256) — set in application.properties; don't print or commit new secrets |
 | `EXPO_ACCESS_TOKEN` (optional) | Only needed if Expo "Enhanced push security" is on |
 | `PUBLIC_BASE_URL` (optional) → `app.public-base-url` | Base of public offer links (`<base>/oferta/<token>`). Empty = host of the current request |
+| `WHATSAPP_VERIFY_TOKEN` → `app.whatsapp.verify-token` | Verify token for the Meta WhatsApp webhook (same string as in Meta's "Verify token" field). Empty = verification always fails |
 
 ## 3. Package layout (`src/main/java/com/example/moler/`)
 
@@ -82,7 +83,7 @@ Style used across the code: controllers often read the user id/role directly fro
 ### Tenant resolution — every request
 - Each company (tenant) has its **own SQL Server schema**. Central table: `dbo.tenants` (`id, tenant_key, schema_name, name, is_active, domain, created_at`).
 - `TenantFilter` reads header **`X-Tenant-ID`** (= `tenant_key`); if absent, uses the host of the `Origin` header and looks up `tenants.domain`. Missing/unknown → 400, inactive → 403.
-  Skipped for `/actuator/**`, `/auth/company/register`, `/auth/company/login`, `/auth/company/enrollment/verify`, and `OPTIONS`.
+  Skipped for `/actuator/**`, `/auth/company/register`, `/auth/company/login`, `/auth/company/enrollment/verify`, `/webhooks/whatsapp`, and `OPTIONS`.
   **Public offer link** (`/oferta/{token}`, `/public/oferta/{token}/**`): the tenant comes from the token via `dbo.oferta_linket` (`TenantService.findByOfertaLinkToken`), `X-Tenant-ID` is ignored; unknown token / inactive tenant → 404 written by the filter (HTML page or JSON).
 - The lookup (`TenantService.findByKey` / `findByDomain`) is `dbo.tenants LEFT JOIN dbo.companyauth ON TenantId` and also reads the company tax flags `tvsh_enabled` and `payroll_enabled` (missing company row = both false). **This query runs on every request: a wrong column name here breaks the whole API.**
 - It stores schema name, tenant id, key, name (`getTenantName`) and the two tax flags in `TenantContext` (ThreadLocal; `TenantContext.isTvshEnabled()` / `isPayrollEnabled()`), cleared after the request.
@@ -100,7 +101,7 @@ Style used across the code: controllers often read the user id/role directly fro
 | Company | `sub`=username, `id` (companyauth.Id), `role=ROLE_COMPANY`, `tenantId`, `type=COMPANY_ACCESS` | 24 h | `/auth/company/enrollment/code`, `/menaxheri/register` |
 | Company refresh | same + `type=COMPANY_REFRESH` | 30 days | `POST /auth/company/refresh` only |
 
-`JwtAuthFilter`: skips `/auth/company/**` (AuthController checks company tokens there itself) and the public offer paths. A **company token** (`validateCompanyToken`: type `COMPANY_ACCESS` + role `ROLE_COMPANY`) is authenticated as `ROLE_COMPANY` (principal = username, details = company id) only if its `tenantId` equals the current tenant **and** `TenantService.companyOwnsTenant` confirms it in `dbo.companyauth` (one DB query per request), else 403. For user tokens `validateToken` accepts only tokens **without** `type`; token `tenantId` must equal the current tenant (else 403 "Tenant mismatch"); loads the user with `MenaxheriDetailsService` or `PuntoriDetailsService` depending on role.
+`JwtAuthFilter`: skips `/auth/company/**` (AuthController checks company tokens there itself), `/webhooks/whatsapp` and the public offer paths. A **company token** (`validateCompanyToken`: type `COMPANY_ACCESS` + role `ROLE_COMPANY`) is authenticated as `ROLE_COMPANY` (principal = username, details = company id) only if its `tenantId` equals the current tenant **and** `TenantService.companyOwnsTenant` confirms it in `dbo.companyauth` (one DB query per request), else 403. For user tokens `validateToken` accepts only tokens **without** `type`; token `tenantId` must equal the current tenant (else 403 "Tenant mismatch"); loads the user with `MenaxheriDetailsService` or `PuntoriDetailsService` depending on role.
 
 ### Company onboarding flow (tables in `dbo`: `companyauth`, `companyauth_codes`)
 1. `POST /auth/company/register` `{company_name, username, password}`, **no tenant header** → `{tenantKey, companyName, username}` (201). This **creates a whole new tenant** via `TenantService.registerCompany` (see "Tenant provisioning" below); one company account per tenant.
@@ -192,6 +193,12 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 | POST | `/public/oferta/{token}/refuzo` | `{pershkrimiAnulimit?}` (trim, ≤255, empty → null), same rules |
 
 409 messages: `Kjo ofertë është pranuar tashmë.` / `...refuzuar tashmë.` / `Kjo ofertë ka skaduar.` (expired d/s is marked `e` first, committed). 404: `Oferta nuk u gjet ose linku nuk është më i vlefshëm.` After accept/reject **all managers** get `oferta_pranuar` / `oferta_refuzuar` (data `idOfertes`, `idKlientit`, `url: /klientet/{idKlientit}`); a notification failure is only logged. There is **no background expiry job**: offers become `e` only when the public link is used after `data_skadimit` (or by hand). "Now" = Europe/Skopje.
+
+### WhatsApp webhook — `WhatsappWebhookController` `/webhooks/whatsapp` (public, no tenant, no JWT)
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/webhooks/whatsapp` | Meta verification: `hub.mode=subscribe` + `hub.verify_token` equal to `WHATSAPP_VERIFY_TOKEN` → `hub.challenge` as text/plain 200; else 403 |
+| POST | `/webhooks/whatsapp` | incoming events: only logged, always 200. **No `X-Hub-Signature-256` check yet** and no tenant mapping |
 
 ### Projects — `ProjektiController` `/projekti` (M)
 | Method | Path | Notes |
@@ -310,12 +317,15 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 - A Spring bean with more than one constructor (e.g. an extra one for tests with a `Clock`) **must mark the real one `@Autowired`**, or the app fails at startup ("No default constructor found"; v0.2.22 went down this way). CI skips tests, so `BeanKonstruktoretTest` / `MolerApplicationTests` only help when tests are run locally.
 - `data_pranimit` / `data_anulimit` (offers, kerkesat) come from `SYSDATETIME()` in triggers = DB server time (UTC on Azure SQL), while Java uses Europe/Skopje for expiry checks.
 - The public-link rate limit is per app instance (in memory); scale-out multiplies it.
+- `POST /webhooks/whatsapp` is public and does not verify Meta's `X-Hub-Signature-256` yet (needs the App Secret): don't act on its payload until that is added.
 
 ---
 
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.39** (2026-12-09) — WhatsApp Cloud API webhook: new public `WhatsappWebhookController` `GET /webhooks/whatsapp` (Meta verification against new env var `WHATSAPP_VERIFY_TOKEN` → `app.whatsapp.verify-token`) and `POST /webhooks/whatsapp` (logs events, 200). `SecurityConfig` permits the path; `TenantFilter` and `JwtAuthFilter` skip it. No DB change. **Set `WHATSAPP_VERIFY_TOKEN` in Azure.**
 
 - **v0.2.38** (2026-12-09) — Payments get a manager and a description: `pagesat_puntoreve.id_menaxherit` (BIGINT null, FK → `menaxheri`, index) and `pershkrimi` NVARCHAR(500) null (already added by hand; record `sql/migrations/2026-12-09_pagesat_puntoreve_menaxheri.sql`; new tenants via `db/TenantPatches.sql`). `POST /pagesat` accepts `idMenaxherit?` (default: JWT manager) and `pershkrimi?`; payment responses add `idMenaxherit`, `emriMenaxherit`, `mbiemriMenaxherit`, `pershkrimi` (additive). Registering a payment notifies the worker (`pagesa_leshuar`). New `OfertaFormat.muajiViti`. Tests extended in `PagesaPuntoritServiceTest`.
 
