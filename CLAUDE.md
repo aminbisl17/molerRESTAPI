@@ -50,6 +50,7 @@ Code, DB columns and API fields are in **Albanian**. Glossary:
 - Build: `./mvnw clean package` (Windows: `mvnw.cmd`). Run: `./mvnw spring-boot:run` (port 8080).
 - Tests: `./mvnw test` runs without a DB (unit tests + `MolerApplicationTests`, which starts the whole Spring context with a fake datasource and test `SECRET_KEY`, so wiring errors show up locally). **Run it before pushing**: CI builds with `-DskipTests`.
 - **CI/CD**: `.github/workflows/main_moleri.yml` — every push to `main` builds the JAR and **deploys to Azure Web App `moleri` (Production)**. Pushing to main = deploying to production.
+- `.github/workflows/tests.yml` runs `./mvnw test` (ubuntu, JDK 25) on every PR to `main`. `.github/workflows/claude.yml` = Claude Code GitHub agent: triggered by `@claude` in issues / PR comments / reviews (OWNER/MEMBER/COLLABORATOR only), works on a branch and opens a PR, never pushes to `main`. Needs the Claude GitHub App and secret `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`. **When running as that agent: do not push to `main` or merge; run `./mvnw test`; never touch a real DB.**
 - Commit / version convention: commit messages are just the version, e.g. `v0.1.28` (increment the last number).
 
 ### Config / environment variables (`src/main/resources/application.properties`)
@@ -324,6 +325,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.43** (2026-12-10) — CI only: new `.github/workflows/claude.yml` (Claude Code GitHub agent via `@claude`, needs the Claude GitHub App + `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` secret) and `.github/workflows/tests.yml` (`./mvnw test` on PRs to `main`). `mvnw` marked executable in git. No code, API or DB change.
 
 - **v0.2.42** (2026-12-10) — Docs only: new `README.md` (overview, architecture, setup, configuration, API overview, glossary, testing, deployment, known limitations). No code, API or DB change.
 

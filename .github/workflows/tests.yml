@@ -1,0 +1,30 @@
+# Runs the test suite on every pull request to main (and on manual trigger).
+# The deploy workflow (main_moleri.yml) skips tests, so this is the safety net before merging.
+# The tests need no database (MolerApplicationTests uses a fake datasource).
+
+name: Tests
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          java-version: '25'
+          distribution: 'microsoft'
+          cache: maven
+
+      - name: Run tests
+        run: ./mvnw -B test
