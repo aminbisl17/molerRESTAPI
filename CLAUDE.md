@@ -160,7 +160,7 @@ Access rules come from `SecurityConfig` **plus** extra role checks inside contro
 | Method | Path | Notes |
 |---|---|---|
 | POST | `/puntori/login` | public |
-| GET | `/puntori/dashboard` | `PuntoriDashboardResponse` (+ `paga`: this month's pay after pension/TAP; neto = bruto when payroll is off) |
+| GET | `/puntori/dashboard` | `PuntoriDashboardResponse`: this month's verified days, `rrogaEAkumuluar` = sum of `pagesa_sot` of those days (not the current `rroga_ditore`, so it matches the manager reports), `paga` = that after pension/TAP (neto = bruto when payroll is off). Payments (`pagesat_puntoreve`) don't reduce it |
 | GET / PUT | `/puntori/data` | own profile; PUT may change only phone, username, password |
 
 ### Clients — `KlientiController` `/klienti` (M)
@@ -297,7 +297,7 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## 7. Cross-cutting behavior
 
 - **Notifications** (`NotificationService`): saves one `njoftimet` row per recipient, then pushes to all their devices via `ExpoPushSender` (`@Async`, batches of 100 to `https://exp.host/--/api/v2/push/send`, deletes tokens reported `DeviceNotRegistered`). When called inside a transaction, it runs **after commit** in its own transaction, so a notification failure never rolls back the business action.
-- **Dashboards** (`DashboardService`): manager — active workers, `nv` attendance on own projects, active projects (`e`+`w`), sum of `pagesa` of projects completed this month, client count, waiting requests. Worker — verified days this month, earned pay this month, own waiting requests.
+- **Dashboards** (`DashboardService`): manager — active workers, `nv` attendance on own projects, active projects (`e`+`w`), sum of `pagesa` of projects completed this month, client count, waiting requests. Worker — verified days this month, earned pay this month (sum of `pagesa_sot`), own waiting requests.
 - **Errors** (`GlobalExceptionHandler`): SQL Server codes 2627/2601 (unique) and 547 (FK/check) are turned into 400 with Albanian messages.
 - Services flush early (`saveAndFlush`) so DB constraint errors (e.g. double taps) surface inside the call and get mapped to 400.
 
@@ -324,6 +324,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.40** (2026-12-10) — Fix: `GET /puntori/dashboard` `rrogaEAkumuluar` (and `paga`) now sums each verified day's stored `pagesa_sot` instead of the worker's current `rroga_ditore` × days, so a mid-month wage change no longer reprices old days and the worker sees the same amount as `/prezenca/raporti-mujor` / `raporti-puntoreve`. Response shape unchanged. No DB change.
 
 - **v0.2.39** (2026-12-09) — WhatsApp Cloud API webhook: new public `WhatsappWebhookController` `GET /webhooks/whatsapp` (Meta verification against new env var `WHATSAPP_VERIFY_TOKEN` → `app.whatsapp.verify-token`) and `POST /webhooks/whatsapp` (logs events, 200). `SecurityConfig` permits the path; `TenantFilter` and `JwtAuthFilter` skip it. No DB change. **Set `WHATSAPP_VERIFY_TOKEN` in Azure.**
 

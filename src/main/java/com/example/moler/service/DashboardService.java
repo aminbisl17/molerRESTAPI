@@ -4,7 +4,6 @@ import com.example.moler.dto.Dashboard.MenaxheriDashboardResponse;
 import com.example.moler.dto.Dashboard.PuntoriDashboardResponse;
 import com.example.moler.exception.ResourceNotFoundException;
 import com.example.moler.model.prezencapuntoreve;
-import com.example.moler.model.puntori;
 import com.example.moler.repository.KerkesaRepository;
 import com.example.moler.repository.KlientiRepository;
 import com.example.moler.repository.PrezencaPuntoreveRepository;
@@ -91,9 +90,9 @@ public class DashboardService {
     @Transactional(readOnly = true)
     public PuntoriDashboardResponse getPuntoriDashboard(Long idPuntorit) {
 
-        puntori puntori = puntoriRepository.findById(idPuntorit)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException("Puntori nuk ekziston"));
+        if (!puntoriRepository.existsById(idPuntorit)) {
+            throw new ResourceNotFoundException("Puntori nuk ekziston");
+        }
 
         YearMonth muaji = YearMonth.now(ZoneId.of("Europe/Skopje"));
         LocalDate fillimi = muaji.atDay(1);
@@ -102,15 +101,10 @@ public class DashboardService {
         List<prezencapuntoreve> teVerifikuara = prezencaRepository
                 .findByPuntori_IdAndStatusiAndDitaBetween(idPuntorit, "v", fillimi, fundi);
 
-        BigDecimal rrogaDitore = puntori.getRrogaDitore() == null
-                ? BigDecimal.ZERO
-                : puntori.getRrogaDitore();
-
-        BigDecimal gjysmeDite = rrogaDitore.divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP);
-
-        // Full day ("f") earns the daily wage, half day ("h") earns half of it
+        // Sum of each day's stored pay (pagesa_sot, set by the DB when the attendance was
+        // recorded), not the worker's current daily wage: a wage change must not reprice old days
         BigDecimal rroga = teVerifikuara.stream()
-                .map(p -> "h".equals(p.getLlojiOrarit()) ? gjysmeDite : rrogaDitore)
+                .map(p -> p.getPagesaSot() == null ? BigDecimal.ZERO : p.getPagesaSot())
                 .reduce(BigDecimal.ZERO, BigDecimal::add)
                 .setScale(2, RoundingMode.HALF_UP);
 
