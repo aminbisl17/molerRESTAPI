@@ -325,6 +325,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
 
+- **v0.2.42** (2026-12-10) — Docs only: new `README.md` (overview, architecture, setup, configuration, API overview, glossary, testing, deployment, known limitations). No code, API or DB change.
+
 - **v0.2.41** (2026-12-10) — `PUT /pagesat/{id}` also accepts `pershkrimi` (additive): null = unchanged, trimmed, ≤ 500, `""` removes it; a body with only `pershkrimi` is valid. Test `perditeso_pershkrimi_setTrimClear`. No DB change.
 
 - **v0.2.40** (2026-12-10) — Fix: `GET /puntori/dashboard` `rrogaEAkumuluar` (and `paga`) now sums each verified day's stored `pagesa_sot` instead of the worker's current `rroga_ditore` × days, so a mid-month wage change no longer reprices old days and the worker sees the same amount as `/prezenca/raporti-mujor` / `raporti-puntoreve`. Response shape unchanged. No DB change.
