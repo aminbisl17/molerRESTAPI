@@ -229,7 +229,7 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 |---|---|---|
 | POST | `/pagesat` | `{idPuntorit, idMenaxherit?, pershkrimi?, muaji, pagesaBruto, tap?, kontributiPensionit?}` → 201. `idMenaxherit` missing = manager from the JWT (unknown → 404); `pershkrimi` trimmed, ≤ 500, empty → null. `muaji` stored as the 1st of the month; amounts ≥ 0, max 2 decimals; same worker + month again → 409. Notifies the worker after commit (`pagesa_leshuar`: "Paga juaj per muajin <muaj viti> eshte leshuar me date …", gross total, TAP / pension only when set; data `idPageses`, `muaji`) |
 | GET | `/pagesat/puntori/{idPuntorit}` | worker's payments, newest month first (404 if worker missing) |
-| PUT | `/pagesat/{id}` | partial: only `pagesaBruto`, `tap`, `kontributiPensionit` (null = unchanged, none → 400); worker, month, manager, description can't change. No notification |
+| PUT | `/pagesat/{id}` | partial: only `pagesaBruto`, `tap`, `kontributiPensionit`, `pershkrimi` (null = unchanged, none → 400; `pershkrimi` trimmed, ≤ 500, `""` removes it); worker, month, manager can't change. No notification |
 | DELETE | `/pagesat/{id}` | → 204 |
 
 Response: `{id, idPuntorit, emri, mbiemri, idMenaxherit, emriMenaxherit, mbiemriMenaxherit, pershkrimi, muaji, pagesaBruto, tap, kontributiPensionit, dataLeshimit}` (manager fields / `pershkrimi` null when not set). The `pagesat` list in `/prezenca/raporti-puntoreve` doesn't include manager / description.
@@ -324,6 +324,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.41** (2026-12-10) — `PUT /pagesat/{id}` also accepts `pershkrimi` (additive): null = unchanged, trimmed, ≤ 500, `""` removes it; a body with only `pershkrimi` is valid. Test `perditeso_pershkrimi_setTrimClear`. No DB change.
 
 - **v0.2.40** (2026-12-10) — Fix: `GET /puntori/dashboard` `rrogaEAkumuluar` (and `paga`) now sums each verified day's stored `pagesa_sot` instead of the worker's current `rroga_ditore` × days, so a mid-month wage change no longer reprices old days and the worker sees the same amount as `/prezenca/raporti-mujor` / `raporti-puntoreve`. Response shape unchanged. No DB change.
 

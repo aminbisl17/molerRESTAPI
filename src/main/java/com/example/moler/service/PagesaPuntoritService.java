@@ -158,9 +158,10 @@ public class PagesaPuntoritService {
         if (request == null
                 || (request.pagesaBruto() == null
                     && request.tap() == null
-                    && request.kontributiPensionit() == null)) {
+                    && request.kontributiPensionit() == null
+                    && request.pershkrimi() == null)) {
             throw new IllegalArgumentException(
-                    "Dergoni te pakten nje fushe: pagesaBruto, tap ose kontributiPensionit.");
+                    "Dergoni te pakten nje fushe: pagesaBruto, tap, kontributiPensionit ose pershkrimi.");
         }
 
         PagesaPuntorit pagesa = gjej(id);
@@ -173,6 +174,10 @@ public class PagesaPuntoritService {
         }
         if (request.kontributiPensionit() != null) {
             pagesa.setKontributiPensionit(kontributi(request.kontributiPensionit()));
+        }
+        if (request.pershkrimi() != null) {
+            // "" or blank -> null (removes the description)
+            pagesa.setPershkrimi(pershkrimi(request.pershkrimi()));
         }
 
         return toResponse(pagesaRepository.saveAndFlush(pagesa));

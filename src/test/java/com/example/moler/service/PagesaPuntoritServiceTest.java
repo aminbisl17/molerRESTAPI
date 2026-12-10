@@ -135,18 +135,41 @@ class PagesaPuntoritServiceTest {
         p.setKontributiPensionit(40);
         when(pagesaRepository.findWithPuntoriById(3L)).thenReturn(Optional.of(p));
 
-        PagesaResponse r = service.perditeso(3L, new PerditesoPagesenRequest(null, new BigDecimal("15"), null));
+        p.setPershkrimi("paga e nentorit");
+        when(pagesaRepository.findWithPuntoriById(3L)).thenReturn(Optional.of(p));
+
+        PagesaResponse r = service.perditeso(3L, new PerditesoPagesenRequest(null, new BigDecimal("15"), null, null));
 
         assertEquals(new BigDecimal("800.00"), r.pagesaBruto());
         assertEquals(new BigDecimal("15.00"), r.tap());
         assertEquals(40, r.kontributiPensionit());
         assertEquals(LocalDate.of(2026, 11, 1), r.muaji());
+        assertEquals("paga e nentorit", r.pershkrimi());
+    }
+
+    @Test
+    void perditeso_pershkrimi_setTrimClear() {
+        PagesaPuntorit p = new PagesaPuntorit();
+        p.setPuntori(puntor);
+        p.setMuaji(LocalDate.of(2026, 11, 1));
+        p.setPagesaBruto(new BigDecimal("800.00"));
+        when(pagesaRepository.findWithPuntoriById(3L)).thenReturn(Optional.of(p));
+
+        PagesaResponse r = service.perditeso(3L, new PerditesoPagesenRequest(null, null, null, "  avans  "));
+        assertEquals("avans", r.pershkrimi());
+        assertEquals(new BigDecimal("800.00"), r.pagesaBruto());
+
+        r = service.perditeso(3L, new PerditesoPagesenRequest(null, null, null, ""));
+        assertNull(r.pershkrimi());
+
+        assertThrows(IllegalArgumentException.class, () -> service.perditeso(3L,
+                new PerditesoPagesenRequest(null, null, null, "x".repeat(501))));
     }
 
     @Test
     void perditeso_emptyBody_badRequest() {
         assertThrows(IllegalArgumentException.class,
-                () -> service.perditeso(3L, new PerditesoPagesenRequest(null, null, null)));
+                () -> service.perditeso(3L, new PerditesoPagesenRequest(null, null, null, null)));
     }
 
     @Test
