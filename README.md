@@ -237,6 +237,7 @@ Each tenant schema contains:
 | `materiali`, `projekti_materiali` | Material catalog and material use per project (price locked) |
 | `Prezenca_Puntoreve`, `prezenca_puntoreve_detajet` | Daily attendance (one per worker per day) and the projects worked |
 | `pagesat_puntoreve` | Monthly worker payments |
+| `borxhet` | Worker debts |
 | `ofertat` | Price offers (status, expiry, public link token) |
 | `kerkesat` | Worker requests to managers |
 | `njoftimet` | In-app notifications |
@@ -266,6 +267,7 @@ All endpoints except authentication and public links need `X-Tenant-ID` and a Be
 | Projects | `/projekti` | M | Create (optionally from an accepted offer), list, details incl. VAT, update, form data |
 | Attendance | `/prezenca` | P / M | Check in, verify, cancel, edit, delete, monthly and per-worker reports |
 | Payments | `/pagesat` | M | Record, list, update, delete monthly worker payments |
+| Debts | `/borxhet` | M | Record, list, update, delete worker debts |
 | Offers | `/ofertat` | M | CRUD, status changes, PDF, generate public link |
 | Public offers | `/oferta/{token}`, `/public/oferta/{token}` | public | View page, JSON, PDF, accept and reject |
 | Requests | `/kerkesat` | P / M | Create, edit, cancel (P); approve and decline (M) |

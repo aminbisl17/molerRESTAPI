@@ -142,3 +142,26 @@ IF OBJECT_ID(N'[{{SCHEMA}}].[CK_projekti_detajet_e_paguar]', N'C') IS NULL
     ALTER TABLE [{{SCHEMA}}].[projekti_detajet] WITH CHECK
         ADD CONSTRAINT CK_projekti_detajet_e_paguar CHECK (e_paguar > -1);
 GO
+
+-- borxhet: money a worker owes the company (sql/migrations/2026-12-12_borxhet.sql)
+IF OBJECT_ID(N'[{{SCHEMA}}].[borxhet]', N'U') IS NULL
+    CREATE TABLE [{{SCHEMA}}].[borxhet] (
+        id                           BIGINT IDENTITY(1,1) NOT NULL,
+        id_puntorit                  BIGINT        NULL,
+        id_menaxherit                BIGINT        NULL,
+        shuma                        DECIMAL(18,2) NOT NULL
+            CONSTRAINT DF_borxhet_shuma DEFAULT (0.0),
+        metoda_e_pageses             NVARCHAR(1)   NOT NULL, -- k = kompensim i rroges, t = tjeter
+        data_e_aprovimit             DATETIME2     NOT NULL
+            CONSTRAINT DF_borxhet_data_e_aprovimit DEFAULT (SYSDATETIME()),
+        data_e_planifikuar_e_kthimit DATE          NULL,
+        CONSTRAINT PK_borxhet PRIMARY KEY (id),
+        CONSTRAINT FK_borxhet_puntori FOREIGN KEY (id_puntorit)
+            REFERENCES [{{SCHEMA}}].[puntori] (id),
+        CONSTRAINT FK_borxhet_menaxheri FOREIGN KEY (id_menaxherit)
+            REFERENCES [{{SCHEMA}}].[menaxheri] (id),
+        CONSTRAINT CK_borxhet_metoda_e_pageses CHECK (metoda_e_pageses IN (N'k', N't')),
+        INDEX IX_borxhet_id_puntorit NONCLUSTERED (id_puntorit),
+        INDEX IX_borxhet_id_menaxherit NONCLUSTERED (id_menaxherit)
+    );
+GO

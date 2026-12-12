@@ -235,6 +235,18 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 
 Response: `{id, idPuntorit, emri, mbiemri, idMenaxherit, emriMenaxherit, mbiemriMenaxherit, pershkrimi, muaji, pagesaBruto, tap, kontributiPensionit, dataLeshimit}` (manager fields / `pershkrimi` null when not set). The `pagesat` list in `/prezenca/raporti-puntoreve` doesn't include manager / description.
 
+### Worker debts — `BorxhiController` `/borxhet` (M, any manager, any worker)
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/borxhet` | `{idPuntorit, shuma, metodaEPageses, dataEPlanifikuarEKthimit?}` → 201. Manager always from the JWT; `shuma` required, ≥ 0, max 2 decimals; `metodaEPageses` `k` / `t`; worker required here although the column is nullable (missing worker → 404). No notification |
+| GET | `/borxhet` | all debts, newest approval first |
+| GET | `/borxhet/puntori/{idPuntorit}` | one worker's debts, newest first (404 if worker missing) |
+| GET | `/borxhet/{id}` | one debt |
+| PUT | `/borxhet/{id}` | partial: `shuma`, `metodaEPageses`, `dataEPlanifikuarEKthimit` (`hiqDatenEKthimit: true` removes it; both → 400); none → 400. Worker, manager, approval date can't change |
+| DELETE | `/borxhet/{id}` | → 204 |
+
+Response: `{id, idPuntorit, emri, mbiemri, idMenaxherit, emriMenaxherit, mbiemriMenaxherit, shuma, metodaEPageses, dataEAprovimit, dataEPlanifikuarEKthimit}`. Debts are only recorded: they don't change pay, reports or dashboards, and there is no repaid amount / status.
+
 ### Requests — `KerkesaController` `/kerkesat` (P and M)
 | Method | Path | Access | Notes |
 |---|---|---|---|
@@ -275,6 +287,7 @@ Response: `{id, idPuntorit, emri, mbiemri, idMenaxherit, emriMenaxherit, mbiemri
 | `Njoftim` | `njoftimet` | exactly one of id_puntorit / id_menaxherit; tipi, titulli (≤100), mesazhi (≤500), data_json, eshte_lexuar, data_leximit |
 | `Oferta` | `ofertat` | price quote: FK `id_menaxherit`, `id_klientit` (both nullable, DB `ON DELETE CASCADE`), lokacioni, siperfaqja DECIMAL(10,2), ambienti, pershkrimi NVARCHAR(MAX) (optional, no length limit), pagesa DECIMAL(18,2), `TVSH` INT, data_krijimit (DB default, read back via `@Generated`), `id_projektit` (nullable FK → `projekti`, `ON DELETE SET NULL`), `statusi` CHAR(1) default `d` (CK: `d`/`s`/`a`/`r`/`e`), `data_skadimit`, `data_pranimit` / `data_anulimit` (**set by trigger `TR_ofertat_statusi_dates`** when statusi becomes `a` / `r`, cleared when it leaves; read back via `@Generated` on insert+update), `pershkrimi_anulimit` NVARCHAR(MAX), `link_token` VARCHAR(64) (unique filtered index), `data_krijimit_linkut`, `data_shikimit`. Base table in `TenantTemplate.sql`; existing tenants: `sql/migrations/2026-12-04_ofertat.sql`, then `2026-12-06_ofertat_statusi_projekti.sql` and `2026-12-06_ofertat_linku.sql` (**not in the template yet: re-export it**) |
 | `PagesaPuntorit` | `pagesat_puntoreve` | monthly worker payment: FK `id_puntorit` → `puntori` (**no cascade**: a worker with payments can't be deleted → 400), optional `id_menaxherit` BIGINT (FK `FK_pagesat_puntoreve_menaxheri` → `menaxheri`, no cascade: a manager linked to payments can't be deleted; index `IX_pagesat_puntoreve_id_menaxherit`), `pershkrimi` NVARCHAR(500) null, `muaji` DATE (always the 1st), `pagesa_bruto` DECIMAL(18,2), `TAP` DECIMAL(18,2) null, `kontributi_pensionit` **INT** null, `data_leshimit` (DB default `SYSDATETIME()`, read back via `@Generated`). `UQ_pagesat_puntoreve_puntori_muaji` = one per worker per month. Existing tenants: added by hand (record: `sql/migrations/2026-12-09_pagesat_puntoreve.sql`, `2026-12-09_pagesat_puntoreve_menaxheri.sql`); new tenants: `db/TenantPatches.sql` (**not in the template yet: re-export it**) |
+| `Borxhi` | `borxhet` | worker debt: `id_puntorit` / `id_menaxherit` BIGINT null (FKs `FK_borxhet_puntori` / `FK_borxhet_menaxheri`, **no cascade**: a worker or manager with debts can't be deleted), `shuma` DECIMAL(18,2) default 0.0, `metoda_e_pageses` NVARCHAR(1) (CK `k`/`t`), `data_e_aprovimit` DATETIME2 (DB default `SYSDATETIME()`, read back via `@Generated`), `data_e_planifikuar_e_kthimit` DATE null. Existing tenants: `sql/migrations/2026-12-12_borxhet.sql`; new tenants: `db/TenantPatches.sql` (**not in the template yet: re-export it**) |
 | `PushToken` | `push_tokens` | expo_token (unique), platform, owner = one worker or one manager |
 
 Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) are filled by the DB — never set them from Java. Schema changes must be done in SQL Server by hand (and in every tenant schema). Migration scripts are kept in `sql/migrations/` (named `YYYY-MM-DD_<name>.sql`, re-runnable, not run automatically).
@@ -292,6 +305,7 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 | `prezenca.lloji_orarit` | `f` full day (1 day, full wage), `h` half day (0.5 day, half wage) |
 | `kerkesa.statusi` | `w` waiting, `a` approved, `d` declined |
 | `ofertat.statusi` | `d` draft (default), `s` sent, `a` accepted, `r` rejected, `e` expired |
+| `borxhet.metoda_e_pageses` | `k` kompensim i rroges (taken from pay), `t` tjeter (other) |
 | `push_tokens.platform` | `a` android, `i` ios |
 | `njoftim.tipi` | `prezenca_e_re`, `prezenca_verifikuar`, `prezenca_anuluar`, `prezenca_fshire`, `kerkesa_e_re`, `kerkesa_e_aprovuar`, `kerkesa_e_refuzuar`, `puntori_perditesuar`, `oferta_pranuar`, `oferta_refuzuar`, `pagesa_leshuar`; `null` = manual message |
 
@@ -326,6 +340,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.46** (2026-12-12) — Worker debts: new table `borxhet` (already added by hand in every tenant schema; record `sql/migrations/2026-12-12_borxhet.sql`; new tenants via `db/TenantPatches.sql`). New `Borxhi` entity, repository, `BorxhiService`, `BorxhiController`: `POST /borxhet`, `GET /borxhet`, `GET /borxhet/puntori/{id}`, `GET` / `PUT` / `DELETE /borxhet/{id}` (M; `SecurityConfig`: `/borxhet/**` → MENAXHER). Debts are only recorded: pay and reports don't change, no notification. Tests: `BorxhiControllerTest`, `BorxhetAksesiTest` (real security chain).
 
 - **v0.2.45** (2026-12-12) — Manager revenue now uses the amount paid (`e_paguar`) instead of the project price: `pasqyra` in `GET /menaxheri/dashboard` and `pagesa` in `GET /menaxheri/raporti-financiar` (field names unchanged, **values change**; completed projects only, as before). VAT is still added on top of that amount. Completed projects without `e_paguar` filled in count as 0 revenue. Docs: fixed the approve / decline request fields (`pershkrimiAprovimit` / `pershkrimiAnulimit`). Tests: `DashboardServiceTest`, `RaportiFinanciarServiceTest`. No DB change.
 

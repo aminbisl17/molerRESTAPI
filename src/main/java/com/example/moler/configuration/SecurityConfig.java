@@ -181,7 +181,9 @@ public class SecurityConfig {
                         "/ofertat",
                         "/ofertat/**",
                         "/pagesat",
-                        "/pagesat/**"
+                        "/pagesat/**",
+                        "/borxhet",
+                        "/borxhet/**"
                 ).hasRole("MENAXHER")
 
                 // PUNTOR ENDPOINTS
