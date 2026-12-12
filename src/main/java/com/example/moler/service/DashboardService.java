@@ -64,12 +64,12 @@ public class DashboardService {
         // "e" + "w" together, e.g. 2 + 3 = 5
         long projektetAktive = projektiRepository.countByStatusiIn(List.of("e", "w"));
 
-        // Total pagesa of projects completed ("cm") in the current month,
+        // Total e_paguar (amount paid, not the price) of projects completed ("cm") in the current month,
         // based on dita_perfundimit (set when the status changes to "cm")
         YearMonth muajiAktual = YearMonth.now(ZoneId.of("Europe/Skopje"));
 
         BigDecimal pasqyra = projektiDetajetRepository
-                .sumPagesaByProjektiStatusiAndPeriudha(
+                .sumEPaguarByProjektiStatusiAndPeriudha(
                         "cm",
                         muajiAktual.atDay(1).atStartOfDay(),
                         muajiAktual.plusMonths(1).atDay(1).atStartOfDay()

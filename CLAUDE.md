@@ -150,8 +150,8 @@ Access rules come from `SecurityConfig` **plus** extra role checks inside contro
 | POST | `/menaxheri/register` | **C** (`hasRole("COMPANY")`: company token + `X-Tenant-ID`) | how a new tenant gets its managers; manager/worker tokens → 403 |
 | GET | `/menaxheri/data` | M | own profile |
 | PUT | `/menaxheri/update` | M (SecurityConfig + controller role check) | partial update of own profile |
-| GET | `/menaxheri/dashboard` | M | `MenaxheriDashboardResponse` (+ `pasqyraTvsh`: VAT on `pasqyra`) |
-| GET | `/menaxheri/raporti-financiar` | M | `{projektet: [...]}` of all completed projects (`statusi = 'cm'`), newest completion first, every manager sees all. Optional `?nga=&deri=` (YYYY-MM-DD, completion day, inclusive; `nga` > `deri` → 400). Per project only: `pagesa` (no VAT), `dataPerfundimit` (date), `tvshAktiv`, `tvshPerqindja` (rate on completion date, 0 when VAT off), `kostoPuntoreve` (verified `pagesa_sot`; a day on several projects split evenly), `kostoMaterialeve` (`sasia × cmimi_ne_momentin_e_perdorimit`). No project/client details, VAT amount, totals or profit: the app calculates them (`RaportiFinanciarService`) |
+| GET | `/menaxheri/dashboard` | M | `MenaxheriDashboardResponse` `pasqyra` = sum of `e_paguar` (amount paid, not the price) of projects completed this month (+ `pasqyraTvsh`: VAT on `pasqyra`) |
+| GET | `/menaxheri/raporti-financiar` | M | `{projektet: [...]}` of all completed projects (`statusi = 'cm'`), newest completion first, every manager sees all. Optional `?nga=&deri=` (YYYY-MM-DD, completion day, inclusive; `nga` > `deri` → 400). Per project only: `pagesa` (= `e_paguar`, the amount paid, **not** the project price; name kept for installed apps), `dataPerfundimit` (date), `tvshAktiv`, `tvshPerqindja` (rate on completion date, 0 when VAT off), `kostoPuntoreve` (verified `pagesa_sot`; a day on several projects split evenly), `kostoMaterialeve` (`sasia × cmimi_ne_momentin_e_perdorimit`). No project/client details, VAT amount, totals or profit: the app calculates them (`RaportiFinanciarService`) |
 | GET | `/menaxheri/puntori` | M | all workers |
 | POST | `/menaxheri/puntori/register` | M | create worker (pozita `p`/`nm`/`m`, rrogaDitore ≥ 0, statusi defaults `a`) |
 | PUT | `/menaxheri/puntori/{id}` | M | partial update incl. `statusi` `a`/`ja`; notifies the worker (`puntori_perditesuar`): new daily wage, new position (names in `EMRAT_E_POZITAVE`), or "Te dhenat tuaja u perditesuan nga menaxheri" for other changes; nothing if nothing changed |
@@ -244,8 +244,8 @@ Response: `{id, idPuntorit, emri, mbiemri, idMenaxherit, emriMenaxherit, mbiemri
 | GET | `/kerkesat/{id}` | P/M | someone else's request → 404 (not 403) |
 | PUT | `/kerkesat/{id}` | P | own, only while `w`; may change manager |
 | DELETE | `/kerkesat/{id}` | P | own, only while `w` |
-| PATCH | `/kerkesat/{id}/aprovo` | M | optional `{pershkrimi}`; notifies worker |
-| PATCH | `/kerkesat/{id}/refuzo` | M | optional `{pershkrimi}`; notifies worker |
+| PATCH | `/kerkesat/{id}/aprovo` | M | optional `{pershkrimiAprovimit}`; notifies worker |
+| PATCH | `/kerkesat/{id}/refuzo` | M | optional `{pershkrimiAnulimit}`; notifies worker |
 
 ### Notifications
 - `NjoftimController` `/njoftimet` (P/M, always own only): `GET ?page=0&size=20`, `GET /te-palexuara/numri` (unread count), `PATCH /{id}/lexuar`, `PATCH /lexuar` (all), `DELETE /{id}`, `DELETE` (all).
@@ -298,7 +298,7 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## 7. Cross-cutting behavior
 
 - **Notifications** (`NotificationService`): saves one `njoftimet` row per recipient, then pushes to all their devices via `ExpoPushSender` (`@Async`, batches of 100 to `https://exp.host/--/api/v2/push/send`, deletes tokens reported `DeviceNotRegistered`). When called inside a transaction, it runs **after commit** in its own transaction, so a notification failure never rolls back the business action.
-- **Dashboards** (`DashboardService`): manager — active workers, `nv` attendance on own projects, active projects (`e`+`w`), sum of `pagesa` of projects completed this month, client count, waiting requests. Worker — verified days this month, earned pay this month (sum of `pagesa_sot`), own waiting requests.
+- **Dashboards** (`DashboardService`): manager — active workers, `nv` attendance on own projects, active projects (`e`+`w`), sum of `e_paguar` of projects completed this month, client count. Worker — verified days this month, earned pay this month (sum of `pagesa_sot`), own waiting requests.
 - **Errors** (`GlobalExceptionHandler`): SQL Server codes 2627/2601 (unique) and 547 (FK/check) are turned into 400 with Albanian messages.
 - **Bean validation**: `@Valid` is used only on the `/projekti` create/update bodies (for `detajet.ePaguar`: > -1, max 10 digits + 2 decimals); `MethodArgumentNotValidException` → 400 with the field's message. Everything else is validated by hand in services.
 - Services flush early (`saveAndFlush`) so DB constraint errors (e.g. double taps) surface inside the call and get mapped to 400.
@@ -326,6 +326,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.45** (2026-12-12) — Manager revenue now uses the amount paid (`e_paguar`) instead of the project price: `pasqyra` in `GET /menaxheri/dashboard` and `pagesa` in `GET /menaxheri/raporti-financiar` (field names unchanged, **values change**; completed projects only, as before). VAT is still added on top of that amount. Completed projects without `e_paguar` filled in count as 0 revenue. Docs: fixed the approve / decline request fields (`pershkrimiAprovimit` / `pershkrimiAnulimit`). Tests: `DashboardServiceTest`, `RaportiFinanciarServiceTest`. No DB change.
 
 - **v0.2.44** (2026-12-12) — Amount paid on projects: `projekti_detajet.e_paguar` (already added by hand in every tenant schema; record `sql/migrations/2026-12-12_projekti_detajet_e_paguar.sql`; new tenants via `db/TenantPatches.sql`). `POST /projekti/create` and `PUT /projekti/{id}` accept optional `detajet.ePaguar` (default 0 / unchanged; invalid → 400), `GET /projekti/{id}` returns it (additive). First use of `@Valid`, with a 400 handler in `GlobalExceptionHandler`. Tests: `ProjektiEPaguarTest`.
 

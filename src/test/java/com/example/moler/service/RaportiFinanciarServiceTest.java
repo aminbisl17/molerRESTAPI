@@ -31,13 +31,13 @@ class RaportiFinanciarServiceTest {
 
     private static BigDecimal bd(String v) { return new BigDecimal(v); }
 
-    private static projektidetajet projekt(long id, String pagesa) {
+    private static projektidetajet projekt(long id, String ePaguar) {
         klienti k = new klienti();
         k.setId(7L); k.setEmri("Arta"); k.setMbiemri("Krasniqi");
         projekti p = new projekti();
         p.setId(id); p.setEmri("P" + id); p.setLokacioni("Prishtine"); p.setStatusi("cm"); p.setKlienti(k);
         projektidetajet d = new projektidetajet();
-        d.setProjekti(p); d.setPagesa(bd(pagesa));
+        d.setProjekti(p); d.setPagesa(bd("9999")); d.setEPaguar(bd(ePaguar)); // the price must not be used
         d.setDitaPerfundimit(LocalDateTime.of(2026, 11, 20, 10, 0));
         return d;
     }

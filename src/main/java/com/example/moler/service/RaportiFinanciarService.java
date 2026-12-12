@@ -22,7 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Financial report for managers: revenue, VAT and costs of completed projects. */
+/** Financial report for managers: revenue (amount paid, e_paguar), VAT and costs of completed projects. */
 @Service
 public class RaportiFinanciarService {
 
@@ -84,7 +84,7 @@ public class RaportiFinanciarService {
                     dt -> tatimService.llogaritTvsh(new BigDecimal("100"), dt));
 
             rreshtat.add(new ProjektiFinanciar(
-                    shkalla(d.getPagesa()),
+                    shkalla(d.getEPaguar()),
                     perfundimi,
                     norma.tvshAktiv(),
                     norma.perqindja(),

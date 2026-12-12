@@ -15,15 +15,15 @@ public interface ProjektiDetajetRepository
 
     Optional<projektidetajet> findByProjektiId(Long projektiId);
 
-    // Sum of pagesa for projects with the given status completed in [nga, deri)
+    // Sum of e_paguar (amount paid by the clients) for projects with the given status completed in [nga, deri)
     @Query("""
-        SELECT COALESCE(SUM(d.pagesa), 0)
+        SELECT COALESCE(SUM(d.ePaguar), 0)
         FROM projektidetajet d
         WHERE d.projekti.statusi = :statusi
           AND d.ditaPerfundimit >= :nga
           AND d.ditaPerfundimit < :deri
         """)
-    BigDecimal sumPagesaByProjektiStatusiAndPeriudha(
+    BigDecimal sumEPaguarByProjektiStatusiAndPeriudha(
             @Param("statusi") String statusi,
             @Param("nga") LocalDateTime nga,
             @Param("deri") LocalDateTime deri
