@@ -22,6 +22,10 @@ public class projektidetajet {
     @Column(name = "pagesa", nullable = false, precision = 12, scale = 2)
     private BigDecimal pagesa;
 
+    // Amount the client has paid so far (DB: default 0.0, CHECK e_paguar > -1)
+    @Column(name = "e_paguar", nullable = false, precision = 12, scale = 2)
+    private BigDecimal ePaguar = BigDecimal.ZERO;
+
     @Column(name = "pershkrimi")
     private String pershkrimi;
 
@@ -67,6 +71,14 @@ public class projektidetajet {
 
     public void setPagesa(BigDecimal pagesa) {
         this.pagesa = pagesa;
+    }
+
+    public BigDecimal getEPaguar() {
+        return ePaguar;
+    }
+
+    public void setEPaguar(BigDecimal ePaguar) {
+        this.ePaguar = ePaguar;
     }
 
     public String getPershkrimi() {

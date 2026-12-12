@@ -56,6 +56,7 @@ public record ProjektiDetailsResponse(
             LocalDateTime ditaAnulimit,
             LocalDateTime ditaPerfundimit,
             String pershkrimiAnulimit,
-            TvshLlogaritur tvsh   // VAT on pagesa; tvshAktiv=false and meTvsh = pagesa when the company has VAT off
+            TvshLlogaritur tvsh,   // VAT on pagesa; tvshAktiv=false and meTvsh = pagesa when the company has VAT off
+            BigDecimal ePaguar   // amount paid so far, 0.00 by default
     ) {}
 }

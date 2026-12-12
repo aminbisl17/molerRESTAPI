@@ -131,3 +131,14 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes
     CREATE NONCLUSTERED INDEX IX_pagesat_puntoreve_id_menaxherit
         ON [{{SCHEMA}}].[pagesat_puntoreve] (id_menaxherit);
 GO
+
+-- projekti_detajet: amount paid (sql/migrations/2026-12-12_projekti_detajet_e_paguar.sql)
+IF COL_LENGTH(N'[{{SCHEMA}}].[projekti_detajet]', N'e_paguar') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[projekti_detajet]
+        ADD e_paguar DECIMAL(12,2) NOT NULL CONSTRAINT DF_projekti_detajet_e_paguar DEFAULT (0.0) WITH VALUES;
+GO
+
+IF OBJECT_ID(N'[{{SCHEMA}}].[CK_projekti_detajet_e_paguar]', N'C') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[projekti_detajet] WITH CHECK
+        ADD CONSTRAINT CK_projekti_detajet_e_paguar CHECK (e_paguar > -1);
+GO

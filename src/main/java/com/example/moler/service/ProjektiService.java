@@ -193,6 +193,11 @@ public class ProjektiService {
         detajet.setM2(request.detajet().m2());
         detajet.setPagesa(request.detajet().pagesa());
         detajet.setPershkrimi(request.detajet().pershkrimi());
+        detajet.setEPaguar(
+                request.detajet().ePaguar() != null
+                        ? request.detajet().ePaguar()
+                        : BigDecimal.ZERO
+        );
 
         projektidetajetRepository.save(detajet);
 
@@ -422,7 +427,8 @@ public ProjektiDetailsResponse getProjektiById(Long id) {
                     d.getDitaAnulimit(),
                     d.getDitaPerfundimit(),
                     d.getPershkrimiAnulimit(),
-                    tatimService.llogaritTvsh(d.getPagesa(), dataTvsh)
+                    tatimService.llogaritTvsh(d.getPagesa(), dataTvsh),
+                    d.getEPaguar()
             );
 
     return new ProjektiDetailsResponse(
@@ -569,7 +575,7 @@ public ProjektiResponse updateProjekti(Long id, UpdateProjektiRequest request) {
         detajet.setPershkrimiAnulimit(text.isEmpty() ? null : text);
     }
 
-    // 3. Project details (m2, pagesa, pershkrimi)
+    // 3. Project details (m2, pagesa, pershkrimi, ePaguar)
     if (request.detajet() != null) {
         UpdateProjektiRequest.DetajetRequest d = request.detajet();
 
@@ -592,6 +598,7 @@ public ProjektiResponse updateProjekti(Long id, UpdateProjektiRequest request) {
         }
 
         if (d.pershkrimi() != null) detajet.setPershkrimi(d.pershkrimi());
+        if (d.ePaguar() != null) detajet.setEPaguar(d.ePaguar());
     }
 
     projektiRepository.save(p);

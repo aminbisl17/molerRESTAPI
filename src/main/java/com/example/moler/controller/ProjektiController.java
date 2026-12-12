@@ -8,6 +8,8 @@ import com.example.moler.dto.Projekti.ProjektiResponse;
 import com.example.moler.dto.Projekti.UpdateProjektiRequest;
 import com.example.moler.service.ProjektiService;
 
+import jakarta.validation.Valid;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -37,7 +39,7 @@ public class ProjektiController {
                     required = false
             ) String authorization,
 
-            @RequestBody CreateProjektiRequest request
+            @Valid @RequestBody CreateProjektiRequest request
     ) {
 
         // 1. Check authorization header
@@ -152,7 +154,7 @@ public ResponseEntity<ProjektiFormDataResponse> getProjektiFormData() {
 public ResponseEntity<?> updateProjekti(
         @PathVariable Long id,
 
-        @RequestBody UpdateProjektiRequest request
+        @Valid @RequestBody UpdateProjektiRequest request
 ) {
     // 4. Update project
     return ResponseEntity.ok(

@@ -204,11 +204,11 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 ### Projects — `ProjektiController` `/projekti` (M)
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/projekti/create` | creator manager always assigned; client required; optional managers, workers, materials; defaults `statusi=w`, `statusi_projektit=a`, `prioriteti=s`, `ambienti=m`; optional `idOferta` = accepted offer of the same client to link in the same transaction (missing → 404, other client / not `a` → 400, already linked → 409 via conditional UPDATE; failure rolls the project back) |
+| POST | `/projekti/create` | creator manager always assigned; client required; optional managers, workers, materials; defaults `statusi=w`, `statusi_projektit=a`, `prioriteti=s`, `ambienti=m`; optional `idOferta` = accepted offer of the same client to link in the same transaction (missing → 404, other client / not `a` → 400, already linked → 409 via conditional UPDATE; failure rolls the project back); optional `detajet.ePaguar` (amount paid, default 0) |
 | GET | `/projekti` | all projects |
-| GET | `/projekti/{id}` | details; `detajet.tvsh` = VAT on `pagesa` (rate on completion date, else today; VAT off → 0); `oferta` = accepted offer (`statusi = 'a'`) linked to the project as `OfertaResponse` (latest `dataPranimit` if several), null if none |
+| GET | `/projekti/{id}` | details; `detajet.tvsh` = VAT on `pagesa` (rate on completion date, else today; VAT off → 0); `detajet.ePaguar` = amount paid; `oferta` = accepted offer (`statusi = 'a'`) linked to the project as `OfertaResponse` (latest `dataPranimit` if several), null if none |
 | GET | `/projekti/form-data` | all managers, workers, materials, clients for the create form |
-| PUT | `/projekti/{id}` | partial update; client cannot be changed; managers/workers/materials lists replace the whole set when sent; material price is locked at assignment time |
+| PUT | `/projekti/{id}` | partial update; client cannot be changed; managers/workers/materials lists replace the whole set when sent; material price is locked at assignment time; `detajet.ePaguar` null = unchanged |
 
 ### Attendance — `PrezencaController` `/prezenca`
 | Method | Path | Access | Notes |
@@ -264,7 +264,7 @@ Response: `{id, idPuntorit, emri, mbiemri, idMenaxherit, emriMenaxherit, mbiemri
 | `puntori` | `puntori` | + pozita, rroga_ditore, statusi, data_e_deaktivizimit (DB-managed) |
 | `klienti` | `klienti` | emri, mbiemri, numri_i_telefonit, lokacioni |
 | `projekti` | `projekti` | emri, lokacioni, kerkesa, statusi, prioriteti, statusi_projektit, ambienti, planned dates, FK id_klientit |
-| `projektidetajet` | `projekti_detajet` | 1:1 with project: m2, pagesa, pershkrimi, dita_fillimit / dita_perfundimit / dita_anulimit, pershkrimi_anulimit |
+| `projektidetajet` | `projekti_detajet` | 1:1 with project: m2, pagesa, `e_paguar` DECIMAL(12,2) NOT NULL default 0.0 (amount paid, CK > -1, so small negatives like -0.50 pass; not compared with `pagesa`; **not in the template yet**, new tenants get it from `db/TenantPatches.sql`), pershkrimi, dita_fillimit / dita_perfundimit / dita_anulimit, pershkrimi_anulimit |
 | `ProjektiPrezencaMenaxheret` | (join) | project ↔ manager assignment |
 | `ProjektiPrezencaPuntoret` | (join) | project ↔ worker assignment |
 | `materiali` | `materiali` | emri, cmimi, kategoria |
@@ -300,6 +300,7 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 - **Notifications** (`NotificationService`): saves one `njoftimet` row per recipient, then pushes to all their devices via `ExpoPushSender` (`@Async`, batches of 100 to `https://exp.host/--/api/v2/push/send`, deletes tokens reported `DeviceNotRegistered`). When called inside a transaction, it runs **after commit** in its own transaction, so a notification failure never rolls back the business action.
 - **Dashboards** (`DashboardService`): manager — active workers, `nv` attendance on own projects, active projects (`e`+`w`), sum of `pagesa` of projects completed this month, client count, waiting requests. Worker — verified days this month, earned pay this month (sum of `pagesa_sot`), own waiting requests.
 - **Errors** (`GlobalExceptionHandler`): SQL Server codes 2627/2601 (unique) and 547 (FK/check) are turned into 400 with Albanian messages.
+- **Bean validation**: `@Valid` is used only on the `/projekti` create/update bodies (for `detajet.ePaguar`: > -1, max 10 digits + 2 decimals); `MethodArgumentNotValidException` → 400 with the field's message. Everything else is validated by hand in services.
 - Services flush early (`saveAndFlush`) so DB constraint errors (e.g. double taps) surface inside the call and get mapped to 400.
 
 ## 8. Known issues / gotchas (verify before relying on them)
@@ -325,6 +326,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.44** (2026-12-12) — Amount paid on projects: `projekti_detajet.e_paguar` (already added by hand in every tenant schema; record `sql/migrations/2026-12-12_projekti_detajet_e_paguar.sql`; new tenants via `db/TenantPatches.sql`). `POST /projekti/create` and `PUT /projekti/{id}` accept optional `detajet.ePaguar` (default 0 / unchanged; invalid → 400), `GET /projekti/{id}` returns it (additive). First use of `@Valid`, with a 400 handler in `GlobalExceptionHandler`. Tests: `ProjektiEPaguarTest`.
 
 - **v0.2.43** (2026-12-10) — CI only: new `.github/workflows/claude.yml` (Claude Code GitHub agent via `@claude`, needs the Claude GitHub App + `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` secret) and `.github/workflows/tests.yml` (`./mvnw test` on PRs to `main`). `mvnw` marked executable in git. No code, API or DB change.
 
