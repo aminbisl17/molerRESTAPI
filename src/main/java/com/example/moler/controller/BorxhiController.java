@@ -25,7 +25,7 @@ public class BorxhiController {
         this.jwtUtil = jwtUtil;
     }
 
-    // POST /borxhet — {idPuntorit, shuma, metodaEPageses, dataEPlanifikuarEKthimit?}; manager from the JWT
+    // POST /borxhet — {idPuntorit, shuma, metodaEPageses, dataEPlanifikuarEKthimit?, pershkrimi?, idKerkeses?}; manager from the JWT
     @PostMapping
     public ResponseEntity<BorxhiResponse> regjistro(
             @RequestHeader("Authorization") String authorization,
@@ -55,7 +55,9 @@ public class BorxhiController {
         return ResponseEntity.ok(borxhiService.nje(id));
     }
 
-    // PUT /borxhet/{id} — partial: shuma, metodaEPageses, dataEPlanifikuarEKthimit / hiqDatenEKthimit
+    // PUT /borxhet/{id} — partial: shuma, metodaEPageses, dataEPlanifikuarEKthimit / hiqDatenEKthimit,
+    // paguar, statusi, pershkrimi, dataEShtyrjes / hiqDatenEShtyrjes, pershkrimiIShtyrjes, pershkrimiIAnulimit,
+    // idKerkeses / hiqKerkesen
     @PutMapping("/{id}")
     public ResponseEntity<BorxhiResponse> perditeso(
             @PathVariable Long id,

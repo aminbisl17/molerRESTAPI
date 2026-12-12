@@ -165,3 +165,77 @@ IF OBJECT_ID(N'[{{SCHEMA}}].[borxhet]', N'U') IS NULL
         INDEX IX_borxhet_id_menaxherit NONCLUSTERED (id_menaxherit)
     );
 GO
+
+-- borxhet: repaid amount, status, postponement, cancellation (sql/migrations/2026-12-12_borxhet_statusi.sql)
+-- statusi: w = ne pritje, p = paguar, d = shtyre, c = anuluar
+IF COL_LENGTH(N'[{{SCHEMA}}].[borxhet]', N'paguar') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[borxhet] ADD paguar DECIMAL(18,2) NOT NULL CONSTRAINT DF_borxhet_paguar DEFAULT (0.0) WITH VALUES;
+GO
+
+IF COL_LENGTH(N'[{{SCHEMA}}].[borxhet]', N'statusi') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[borxhet] ADD statusi NVARCHAR(1) NOT NULL CONSTRAINT DF_borxhet_statusi DEFAULT (N'w') WITH VALUES;
+GO
+
+IF COL_LENGTH(N'[{{SCHEMA}}].[borxhet]', N'pershkrimi') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[borxhet] ADD pershkrimi NVARCHAR(500) NULL;
+GO
+
+IF COL_LENGTH(N'[{{SCHEMA}}].[borxhet]', N'data_e_perfundimit') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[borxhet] ADD data_e_perfundimit DATETIME2 NULL;
+GO
+
+IF COL_LENGTH(N'[{{SCHEMA}}].[borxhet]', N'data_e_shtyrjes') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[borxhet] ADD data_e_shtyrjes DATE NULL;
+GO
+
+IF COL_LENGTH(N'[{{SCHEMA}}].[borxhet]', N'pershkrimi_i_shtyrjes') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[borxhet] ADD pershkrimi_i_shtyrjes NVARCHAR(500) NULL;
+GO
+
+IF COL_LENGTH(N'[{{SCHEMA}}].[borxhet]', N'data_e_anulimit') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[borxhet] ADD data_e_anulimit DATETIME2 NULL;
+GO
+
+IF COL_LENGTH(N'[{{SCHEMA}}].[borxhet]', N'pershkrimi_i_anulimit') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[borxhet] ADD pershkrimi_i_anulimit NVARCHAR(500) NULL;
+GO
+
+IF OBJECT_ID(N'[{{SCHEMA}}].[CK_borxhet_paguar]', N'C') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[borxhet] WITH CHECK
+        ADD CONSTRAINT CK_borxhet_paguar CHECK (paguar >= 0 AND paguar <= shuma);
+GO
+
+IF OBJECT_ID(N'[{{SCHEMA}}].[CK_borxhet_statusi]', N'C') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[borxhet] WITH CHECK
+        ADD CONSTRAINT CK_borxhet_statusi CHECK (statusi IN (N'w', N'p', N'd', N'c'));
+GO
+
+IF OBJECT_ID(N'[{{SCHEMA}}].[CK_borxhet_data_e_perfundimit]', N'C') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[borxhet] WITH CHECK
+        ADD CONSTRAINT CK_borxhet_data_e_perfundimit CHECK ((statusi = N'p' AND data_e_perfundimit IS NOT NULL)
+            OR (statusi <> N'p' AND data_e_perfundimit IS NULL));
+GO
+
+IF OBJECT_ID(N'[{{SCHEMA}}].[CK_borxhet_data_e_anulimit]', N'C') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[borxhet] WITH CHECK
+        ADD CONSTRAINT CK_borxhet_data_e_anulimit CHECK ((statusi = N'c' AND data_e_anulimit IS NOT NULL)
+            OR (statusi <> N'c' AND data_e_anulimit IS NULL));
+GO
+
+-- borxhet: optional link to the worker request (sql/migrations/2026-12-12_borxhet_kerkesa.sql)
+IF COL_LENGTH(N'[{{SCHEMA}}].[borxhet]', N'id_kerkeses') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[borxhet] ADD id_kerkeses BIGINT NULL;
+GO
+
+IF OBJECT_ID(N'[{{SCHEMA}}].[FK_borxhet_kerkesat]', N'F') IS NULL
+    ALTER TABLE [{{SCHEMA}}].[borxhet] WITH CHECK
+        ADD CONSTRAINT FK_borxhet_kerkesat FOREIGN KEY (id_kerkeses)
+        REFERENCES [{{SCHEMA}}].[kerkesat] (id);
+GO
+
+-- One request can have only one debt that isn't cancelled
+IF NOT EXISTS (SELECT 1 FROM sys.indexes
+               WHERE object_id = OBJECT_ID(N'[{{SCHEMA}}].[borxhet]') AND name = N'UX_borxhet_id_kerkeses')
+    CREATE UNIQUE NONCLUSTERED INDEX UX_borxhet_id_kerkeses ON [{{SCHEMA}}].[borxhet] (id_kerkeses)
+        WHERE id_kerkeses IS NOT NULL AND statusi <> N'c';
+GO

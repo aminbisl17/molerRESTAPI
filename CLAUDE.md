@@ -166,6 +166,7 @@ Access rules come from `SecurityConfig` **plus** extra role checks inside contro
 
 ### Clients — `KlientiController` `/klienti` (M)
 `POST /klienti`, `GET /klienti`, `GET /klienti/{id}`, `GET /klienti/{id}/projektet`, `PUT /klienti/{id}`, `DELETE /klienti/{id}` (fails if client has projects).
+**Client debts** (`KlientiBorxhiService`, calculated, not stored): `GET /klienti/borxhet` (only clients who owe, largest debt first) and `GET /klienti/{id}/borxhet` (404 if the client is missing; total 0.00 and empty list if nothing is owed) → `{idKlientit, emri, mbiemri, numriITelefonit, borxhiTotal, projektet: [{idProjektit, emriProjektit, lokacioni, dataPerfundimit, pagesa, ePaguar, borxhi}]}`. `borxhi` = `pagesa` − `e_paguar`, only `cm` projects where it is > 0, without VAT. Projects nobody filled `e_paguar` in for show the full price as debt. Not related to `/borxhet` (worker debts).
 Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, lokacioni, numri_i_telefonit)` — checked in service and mapped in `GlobalExceptionHandler`.
 
 ### Offers — `OfertaController` `/ofertat` (M, any manager sees/edits any offer)
@@ -238,14 +239,14 @@ Response: `{id, idPuntorit, emri, mbiemri, idMenaxherit, emriMenaxherit, mbiemri
 ### Worker debts — `BorxhiController` `/borxhet` (M, any manager, any worker)
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/borxhet` | `{idPuntorit, shuma, metodaEPageses, dataEPlanifikuarEKthimit?}` → 201. Manager always from the JWT; `shuma` required, ≥ 0, max 2 decimals; `metodaEPageses` `k` / `t`; worker required here although the column is nullable (missing worker → 404). No notification |
+| POST | `/borxhet` | `{idPuntorit, shuma, metodaEPageses, dataEPlanifikuarEKthimit?, pershkrimi?, idKerkeses?}` → 201; starts with `paguar` 0, `statusi` `w`. `idKerkeses` = worker request behind the debt: must be approved and of the same worker (400), exist (404), not linked to another debt that isn't cancelled (409). Manager always from the JWT; `shuma` required, ≥ 0, max 2 decimals; `metodaEPageses` `k` / `t`; worker required here although the column is nullable (missing worker → 404). No notification |
 | GET | `/borxhet` | all debts, newest approval first |
 | GET | `/borxhet/puntori/{idPuntorit}` | one worker's debts, newest first (404 if worker missing) |
 | GET | `/borxhet/{id}` | one debt |
-| PUT | `/borxhet/{id}` | partial: `shuma`, `metodaEPageses`, `dataEPlanifikuarEKthimit` (`hiqDatenEKthimit: true` removes it; both → 400); none → 400. Worker, manager, approval date can't change |
+| PUT | `/borxhet/{id}` | partial: `shuma`, `metodaEPageses`, `dataEPlanifikuarEKthimit` (`hiqDatenEKthimit: true` removes it; both → 400), `paguar` (0 to `shuma`, checked on the final values), `statusi`, `pershkrimi`, `dataEShtyrjes` (any time; `hiqDatenEShtyrjes: true` removes it), `pershkrimiIShtyrjes`, `pershkrimiIAnulimit` (only while `c`, else 400), `idKerkeses` (same rules as POST; `hiqKerkesen: true` removes it); `""` clears a description; none → 400. `dataEPerfundimit` is set when `statusi` becomes `p`, `dataEAnulimit` when it becomes `c` (Europe/Skopje); they and the cancel description are cleared when the status changes again. Reopening a cancelled debt whose request already has another debt → 409. Worker, manager, approval date can't change |
 | DELETE | `/borxhet/{id}` | → 204 |
 
-Response: `{id, idPuntorit, emri, mbiemri, idMenaxherit, emriMenaxherit, mbiemriMenaxherit, shuma, metodaEPageses, dataEAprovimit, dataEPlanifikuarEKthimit}`. Debts are only recorded: they don't change pay, reports or dashboards, and there is no repaid amount / status.
+Response: `{id, idPuntorit, emri, mbiemri, idMenaxherit, emriMenaxherit, mbiemriMenaxherit, shuma, metodaEPageses, dataEAprovimit, dataEPlanifikuarEKthimit, paguar, statusi, pershkrimi, dataEPerfundimit, dataEShtyrjes, pershkrimiIShtyrjes, dataEAnulimit, pershkrimiIAnulimit, idKerkeses, titulliKerkeses}`. Debts are only recorded: they don't change pay, reports or dashboards. `paguar` and `statusi` are independent (neither changes the other).
 
 ### Requests — `KerkesaController` `/kerkesat` (P and M)
 | Method | Path | Access | Notes |
@@ -287,7 +288,7 @@ Response: `{id, idPuntorit, emri, mbiemri, idMenaxherit, emriMenaxherit, mbiemri
 | `Njoftim` | `njoftimet` | exactly one of id_puntorit / id_menaxherit; tipi, titulli (≤100), mesazhi (≤500), data_json, eshte_lexuar, data_leximit |
 | `Oferta` | `ofertat` | price quote: FK `id_menaxherit`, `id_klientit` (both nullable, DB `ON DELETE CASCADE`), lokacioni, siperfaqja DECIMAL(10,2), ambienti, pershkrimi NVARCHAR(MAX) (optional, no length limit), pagesa DECIMAL(18,2), `TVSH` INT, data_krijimit (DB default, read back via `@Generated`), `id_projektit` (nullable FK → `projekti`, `ON DELETE SET NULL`), `statusi` CHAR(1) default `d` (CK: `d`/`s`/`a`/`r`/`e`), `data_skadimit`, `data_pranimit` / `data_anulimit` (**set by trigger `TR_ofertat_statusi_dates`** when statusi becomes `a` / `r`, cleared when it leaves; read back via `@Generated` on insert+update), `pershkrimi_anulimit` NVARCHAR(MAX), `link_token` VARCHAR(64) (unique filtered index), `data_krijimit_linkut`, `data_shikimit`. Base table in `TenantTemplate.sql`; existing tenants: `sql/migrations/2026-12-04_ofertat.sql`, then `2026-12-06_ofertat_statusi_projekti.sql` and `2026-12-06_ofertat_linku.sql` (**not in the template yet: re-export it**) |
 | `PagesaPuntorit` | `pagesat_puntoreve` | monthly worker payment: FK `id_puntorit` → `puntori` (**no cascade**: a worker with payments can't be deleted → 400), optional `id_menaxherit` BIGINT (FK `FK_pagesat_puntoreve_menaxheri` → `menaxheri`, no cascade: a manager linked to payments can't be deleted; index `IX_pagesat_puntoreve_id_menaxherit`), `pershkrimi` NVARCHAR(500) null, `muaji` DATE (always the 1st), `pagesa_bruto` DECIMAL(18,2), `TAP` DECIMAL(18,2) null, `kontributi_pensionit` **INT** null, `data_leshimit` (DB default `SYSDATETIME()`, read back via `@Generated`). `UQ_pagesat_puntoreve_puntori_muaji` = one per worker per month. Existing tenants: added by hand (record: `sql/migrations/2026-12-09_pagesat_puntoreve.sql`, `2026-12-09_pagesat_puntoreve_menaxheri.sql`); new tenants: `db/TenantPatches.sql` (**not in the template yet: re-export it**) |
-| `Borxhi` | `borxhet` | worker debt: `id_puntorit` / `id_menaxherit` BIGINT null (FKs `FK_borxhet_puntori` / `FK_borxhet_menaxheri`, **no cascade**: a worker or manager with debts can't be deleted), `shuma` DECIMAL(18,2) default 0.0, `metoda_e_pageses` NVARCHAR(1) (CK `k`/`t`), `data_e_aprovimit` DATETIME2 (DB default `SYSDATETIME()`, read back via `@Generated`), `data_e_planifikuar_e_kthimit` DATE null. Existing tenants: `sql/migrations/2026-12-12_borxhet.sql`; new tenants: `db/TenantPatches.sql` (**not in the template yet: re-export it**) |
+| `Borxhi` | `borxhet` | worker debt: `id_puntorit` / `id_menaxherit` BIGINT null (FKs `FK_borxhet_puntori` / `FK_borxhet_menaxheri`, **no cascade**: a worker or manager with debts can't be deleted), `shuma` DECIMAL(18,2) default 0.0, `metoda_e_pageses` NVARCHAR(1) (CK `k`/`t`), `data_e_aprovimit` DATETIME2 (DB default `SYSDATETIME()`, read back via `@Generated`), `data_e_planifikuar_e_kthimit` DATE null, `paguar` DECIMAL(18,2) default 0.0 (CK 0 ≤ `paguar` ≤ `shuma`), `statusi` NVARCHAR(1) default `w` (CK), `data_e_perfundimit` DATETIME2 (CK: set exactly when `p`), `data_e_anulimit` DATETIME2 (CK: set exactly when `c`), `data_e_shtyrjes` DATE, `pershkrimi` / `pershkrimi_i_shtyrjes` / `pershkrimi_i_anulimit` NVARCHAR(500) null, `id_kerkeses` BIGINT null (FK `FK_borxhet_kerkesat`, no cascade; filtered unique index `UX_borxhet_id_kerkeses` = one debt that isn't cancelled per request). Dates are filled by `BorxhiService`, not a trigger: by hand in SQL set status and date together. Existing tenants: `sql/migrations/2026-12-12_borxhet.sql`, then `2026-12-12_borxhet_statusi.sql` and `2026-12-12_borxhet_kerkesa.sql`; new tenants: `db/TenantPatches.sql` (**not in the template yet: re-export it**) |
 | `PushToken` | `push_tokens` | expo_token (unique), platform, owner = one worker or one manager |
 
 Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) are filled by the DB — never set them from Java. Schema changes must be done in SQL Server by hand (and in every tenant schema). Migration scripts are kept in `sql/migrations/` (named `YYYY-MM-DD_<name>.sql`, re-runnable, not run automatically).
@@ -306,6 +307,7 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 | `kerkesa.statusi` | `w` waiting, `a` approved, `d` declined |
 | `ofertat.statusi` | `d` draft (default), `s` sent, `a` accepted, `r` rejected, `e` expired |
 | `borxhet.metoda_e_pageses` | `k` kompensim i rroges (taken from pay), `t` tjeter (other) |
+| `borxhet.statusi` | `w` ne pritje (default), `p` paguar, `d` shtyre, `c` anuluar |
 | `push_tokens.platform` | `a` android, `i` ios |
 | `njoftim.tipi` | `prezenca_e_re`, `prezenca_verifikuar`, `prezenca_anuluar`, `prezenca_fshire`, `kerkesa_e_re`, `kerkesa_e_aprovuar`, `kerkesa_e_refuzuar`, `puntori_perditesuar`, `oferta_pranuar`, `oferta_refuzuar`, `pagesa_leshuar`; `null` = manual message |
 
@@ -340,6 +342,11 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.47** (2026-12-12) — **Run `sql/migrations/2026-12-12_borxhet_statusi.sql`, then `2026-12-12_borxhet_kerkesa.sql` before deploying** (otherwise every `/borxhet` request fails; new tenants via `db/TenantPatches.sql`).
+  - Worker debts: repaid amount `paguar`, `statusi` (`w`/`p`/`d`/`c`) with paid / cancelled dates, postponement date, descriptions, optional link to the approved worker request (`idKerkeses`). New optional fields in `POST` / `PUT /borxhet` and in the response.
+  - Client debts: new `GET /klienti/borxhet` and `GET /klienti/{id}/borxhet` (`pagesa` − `e_paguar` of completed projects). No DB change.
+  - Tests: `KlientiBorxhetTest`, more cases in `BorxhiControllerTest`.
 
 - **v0.2.46** (2026-12-12) — Worker debts: new table `borxhet` (already added by hand in every tenant schema; record `sql/migrations/2026-12-12_borxhet.sql`; new tenants via `db/TenantPatches.sql`). New `Borxhi` entity, repository, `BorxhiService`, `BorxhiController`: `POST /borxhet`, `GET /borxhet`, `GET /borxhet/puntori/{id}`, `GET` / `PUT` / `DELETE /borxhet/{id}` (M; `SecurityConfig`: `/borxhet/**` → MENAXHER). Debts are only recorded: pay and reports don't change, no notification. Tests: `BorxhiControllerTest`, `BorxhetAksesiTest` (real security chain).
 

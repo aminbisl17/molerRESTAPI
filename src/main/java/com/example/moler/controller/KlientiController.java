@@ -1,9 +1,11 @@
 package com.example.moler.controller;
 
 import com.example.moler.dto.Klienti.CreateKlientiRequest;
+import com.example.moler.dto.Klienti.KlientiBorxhiResponse;
 import com.example.moler.dto.Klienti.KlientiResponse;
 import com.example.moler.dto.Klienti.UpdateKlientiRequest;
 import com.example.moler.dto.Projekti.ProjektiResponse;
+import com.example.moler.service.KlientiBorxhiService;
 import com.example.moler.service.KlientiService;
 
 import org.springframework.http.HttpStatus;
@@ -18,9 +20,14 @@ import java.util.List;
 public class KlientiController {
 
     private final KlientiService klientiService;
+    private final KlientiBorxhiService klientiBorxhiService;
 
-    public KlientiController(KlientiService klientiService) {
+    public KlientiController(
+            KlientiService klientiService,
+            KlientiBorxhiService klientiBorxhiService
+    ) {
         this.klientiService = klientiService;
+        this.klientiBorxhiService = klientiBorxhiService;
     }
 
     @PostMapping
@@ -46,6 +53,18 @@ public class KlientiController {
             @PathVariable Long id
     ) {
         return ResponseEntity.ok(klientiService.getProjektetEKlientit(id));
+    }
+
+    // GET /klienti/borxhet — clients who still owe money for completed projects
+    @GetMapping("/borxhet")
+    public ResponseEntity<List<KlientiBorxhiResponse>> getBorxhet() {
+        return ResponseEntity.ok(klientiBorxhiService.teGjitha());
+    }
+
+    // GET /klienti/{id}/borxhet — one client's debt, project by project
+    @GetMapping("/{id}/borxhet")
+    public ResponseEntity<KlientiBorxhiResponse> getBorxhetEKlientit(@PathVariable Long id) {
+        return ResponseEntity.ok(klientiBorxhiService.borxhiIKlientit(id));
     }
 
     @PutMapping("/{id}")

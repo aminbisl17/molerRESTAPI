@@ -53,4 +53,27 @@ public interface ProjektiDetajetRepository
             @Param("nga") LocalDateTime nga,
             @Param("deri") LocalDateTime deri
     );
+
+    // Client debts: completed projects not fully paid (e_paguar < pagesa), newest completion first
+    @Query("""
+        SELECT d FROM projektidetajet d
+        JOIN FETCH d.projekti p
+        JOIN FETCH p.klienti
+        WHERE p.statusi = 'cm'
+          AND d.pagesa > d.ePaguar
+        ORDER BY d.ditaPerfundimit DESC, p.id DESC
+        """)
+    List<projektidetajet> findMeBorxh();
+
+    // Same, for one client
+    @Query("""
+        SELECT d FROM projektidetajet d
+        JOIN FETCH d.projekti p
+        JOIN FETCH p.klienti k
+        WHERE p.statusi = 'cm'
+          AND d.pagesa > d.ePaguar
+          AND k.id = :idKlientit
+        ORDER BY d.ditaPerfundimit DESC, p.id DESC
+        """)
+    List<projektidetajet> findMeBorxhByKlienti(@Param("idKlientit") Long idKlientit);
 }

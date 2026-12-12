@@ -118,6 +118,10 @@ public class GlobalExceptionHandler {
                 return "Ky numër telefoni ekziston tashmë.";
             }
 
+            if (text.contains("UX_borxhet_id_kerkeses")) {
+                return "Kjo kerkese eshte e lidhur tashme me nje borxh tjeter.";
+            }
+
             return "Ky rekord ekziston tashmë.";
         }
 
