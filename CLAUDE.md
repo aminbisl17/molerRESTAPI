@@ -188,7 +188,7 @@ Uniqueness: phone number unique; `UQ_klienti_unique_details (emri, mbiemri, loka
 `permitAll` in SecurityConfig; tenant from the token (§4); per-IP limit 30 GET / 10 PDF / 5 POST per minute (separate buckets, in memory, per instance → 429). Responses carry `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `X-Robots-Tag: noindex`, a strict CSP.
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/oferta/{token}` | HTML page (`src/main/resources/public-oferta/oferta.html`, static, inline CSS/JS, renders with `textContent`), loads the JSON below. Unknown → `oferta-404.html` with 404 |
+| GET | `/oferta/{token}` | HTML page (`src/main/resources/public-oferta/oferta.html`, static, inline CSS/JS, renders with `textContent`; one screen tall with a fixed bottom bar PDF · Refuzoj · Pranoj), loads the JSON below. Unknown → `oferta-404.html` with 404 |
 | GET | `/public/oferta/{token}` | `PublicOfertaResponse`: `id, lokacioni, siperfaqja, ambienti, pershkrimi, pagesa, tvsh, tvshShuma, totali, statusi, dataKrijimit, dataSkadimit, dataPranimit, dataAnulimit, pershkrimiAnulimit, klienti{emri,mbiemri}, kompania{emri}, menaxheri{emri,mbiemri,numriITelefonit}` — nothing else. Sets `data_shikimit` once; marks an expired `d`/`s` offer `e` |
 | GET | `/public/oferta/{token}/pdf` | A4 PDF (`OfertaPdfService`, HTML → OpenHTMLtoPDF, tables only, DejaVu Sans embedded). `Content-Disposition: attachment; filename="Oferta-<id>-<Emri-Mbiemri slug>-<YYYY-MM-DD of dataKrijimit>.pdf"; filename*=UTF-8''…`, `Cache-Control: no-store`, `X-Robots-Tag`, `Referrer-Policy: no-referrer`. Built from `PublicOfertaResponse` with **no phone numbers**. Read-only: doesn't set `data_shikimit` or change status; a `d`/`s` offer past `data_skadimit` is *shown* as SKADUAR. Status box for `a`/`r` (+ reason)/`e`. Public page has a "Shkarko PDF" link (every status) |
 | POST | `/public/oferta/{token}/prano` | only `d`/`s` and not expired; conditional UPDATE (double tap → 409). → public JSON |
@@ -342,6 +342,10 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.48** (2026-12-13) — Public offer page (`public-oferta/oferta.html`) redesigned; HTML/CSS/JS only, no API, DB or Java change.
+  - One screen tall (`100dvh`): navy header (company, status pill, `Oferta #id`, dates), total card (subtotal / VAT on the side), colored tiles Për / Sipërfaqja / Ambienti / Lokacioni, description clamped to 3 lines ("Shiko më shumë"), rejection reason, manager contact with a call button. Only the middle scrolls.
+  - Bottom bar always visible: PDF · Refuzoj · Pranoj ofertën; after an answer it shows the result next to PDF. Same calls, confirm window, PDF download and 409 handling as before; still `textContent` only, inline CSS/JS within the existing CSP.
 
 - **v0.2.47** (2026-12-12) — **Run `sql/migrations/2026-12-12_borxhet_statusi.sql`, then `2026-12-12_borxhet_kerkesa.sql` before deploying** (otherwise every `/borxhet` request fails; new tenants via `db/TenantPatches.sql`).
   - Worker debts: repaid amount `paguar`, `statusi` (`w`/`p`/`d`/`c`) with paid / cancelled dates, postponement date, descriptions, optional link to the approved worker request (`idKerkeses`). New optional fields in `POST` / `PUT /borxhet` and in the response.

@@ -8,139 +8,255 @@
 <meta name="theme-color" content="#0e2a42">
 <title>Ofertë</title>
 <style>
+  /* One screen tall: header on top, action bar pinned at the bottom, only the middle
+     scrolls (and only when a long description doesn't fit). */
   :root {
     --navy: #0e2a42;
+    --navy-2: #173b5c;
     --amber: #e8a23b;
     --amber-dark: #c9851f;
-    --ink: #1b2733;
-    --muted: #5f6b78;
-    --line: #e6e9ee;
-    --bg: #f4f6f9;
+    --ink: #0e2a42;
+    --text: #1b2733;
+    --muted: #626a75;
+    --line: #e3e5e9;
+    --bg: #f3f4f6;
     --card: #ffffff;
-    --green: #1f8a4c;
-    --green-bg: #e7f6ed;
+    --green: #2f9e62;
+    --green-bg: #e5f5ec;
     --red: #c0392b;
-    --red-bg: #fdecea;
+    --red-bg: #fdecec;
     --orange: #b8650a;
     --orange-bg: #fff2e0;
+    --blue: #2f80ed;
+    --blue-bg: #e6f0fd;
+    --teal: #14a38b;
+    --teal-bg: #e2f5f1;
+    --purple: #7b5cf0;
+    --purple-bg: #efebfd;
+    --cyan: #1fa9c4;
+    --cyan-bg: #e2f4f8;
     --radius: 18px;
+    --safe-b: env(safe-area-inset-bottom, 0px);
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; }
+  html, body { margin: 0; padding: 0; height: 100%; }
   body {
     background: var(--bg);
-    color: var(--ink);
+    color: var(--text);
     font-family: Manrope, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    font-size: 16px;
-    line-height: 1.5;
+    font-size: 15px;
+    line-height: 1.45;
     -webkit-font-smoothing: antialiased;
-  }
-  .wrap { max-width: 560px; margin: 0 auto; padding: 16px 16px 40px; }
-  .card {
-    background: var(--card);
-    border-radius: var(--radius);
-    box-shadow: 0 1px 2px rgba(14, 42, 66, .06), 0 8px 24px rgba(14, 42, 66, .06);
     overflow: hidden;
-    margin-bottom: 16px;
   }
-  .head { background: var(--navy); color: #fff; padding: 22px 22px 20px; }
-  .company { font-size: 15px; font-weight: 600; opacity: .85; margin: 0 0 14px; }
-  .title { font-size: 28px; font-weight: 800; letter-spacing: .12em; margin: 0; }
-  .meta { margin: 10px 0 0; font-size: 14px; opacity: .9; }
-  .meta div { margin-top: 2px; }
-  .section { padding: 18px 22px; border-top: 1px solid var(--line); }
-  .section:first-child { border-top: 0; }
-  .label {
-    font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
-    color: var(--muted); margin: 0 0 4px;
+  .app {
+    height: 100vh;
+    height: 100dvh;
+    max-width: 520px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
   }
-  .value { margin: 0; font-weight: 600; }
-  .parties { display: grid; grid-template-columns: 1fr; gap: 14px; }
-  @media (min-width: 480px) { .parties { grid-template-columns: 1fr 1fr; } }
-  a { color: var(--navy); }
-  a:focus-visible, button:focus-visible, textarea:focus-visible {
-    outline: 3px solid var(--amber); outline-offset: 2px;
+  @media (min-width: 560px) {
+    body { background: #e4e8ee; }
+    .app { box-shadow: 0 0 0 1px rgba(14, 42, 66, .06), 0 20px 60px rgba(14, 42, 66, .12); }
   }
-  .rows { margin: 0; }
-  .row { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; }
-  .row dt { color: var(--muted); margin: 0; }
-  .row dd { margin: 0; font-weight: 600; text-align: right; }
-  .desc { white-space: pre-line; margin: 4px 0 0; overflow-wrap: anywhere; }
-  .total { display: flex; justify-content: space-between; align-items: baseline; padding-top: 12px; margin-top: 6px; border-top: 2px solid var(--navy); }
-  .total .t-label { font-weight: 800; font-size: 18px; }
-  .total .t-value { font-weight: 800; font-size: 28px; color: var(--navy); }
-  .note { color: var(--muted); font-size: 14px; margin: 8px 0 0; }
+
+  /* ---- header ---- */
+  .top {
+    flex: none;
+    background: linear-gradient(160deg, var(--navy) 0%, var(--navy-2) 100%);
+    color: #fff;
+    padding: 18px 20px 20px;
+    border-radius: 0 0 24px 24px;
+  }
+  .top-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .logo {
+    width: 36px; height: 36px; border-radius: 11px; flex: none;
+    background: var(--amber); color: var(--navy);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 15px; letter-spacing: -.02em;
+  }
+  .company { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pill {
-    display: inline-block; font-size: 13px; font-weight: 700; padding: 4px 12px;
-    border-radius: 999px; margin-top: 14px;
+    flex: none; font-size: 12px; font-weight: 800; padding: 5px 11px; border-radius: 999px;
+    background: rgba(255, 255, 255, .12); color: #fff; letter-spacing: .02em;
   }
   .pill.a { background: var(--green-bg); color: var(--green); }
   .pill.r { background: var(--red-bg); color: var(--red); }
   .pill.e { background: var(--orange-bg); color: var(--orange); }
-  .actions { padding: 20px 22px 22px; display: grid; gap: 12px; }
-  button {
-    font: inherit; font-weight: 700; font-size: 17px; min-height: 52px; border-radius: 14px;
-    cursor: pointer; padding: 12px 18px; width: 100%;
-    display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  .doc { margin-top: 16px; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+  .doc-title { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
+  .doc-title span { color: var(--amber); }
+  .doc-dates { text-align: right; font-size: 12px; color: rgba(255, 255, 255, .72); line-height: 1.5; }
+  .doc-dates b { color: #fff; font-weight: 700; }
+
+  /* ---- middle ---- */
+  .content {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 14px 16px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
   }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+  .total { padding: 16px 18px; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .t-label { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+  .t-value { font-size: 30px; font-weight: 800; color: var(--ink); letter-spacing: -.03em; line-height: 1.15; }
+  .t-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .t-side { text-align: right; font-size: 12px; color: var(--muted); line-height: 1.6; }
+  .t-side b { color: var(--text); font-weight: 700; }
+
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+  .tile { padding: 11px 12px; display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .ic {
+    width: 34px; height: 34px; border-radius: 11px; flex: none;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .ic svg { width: 18px; height: 18px; }
+  .tile-body { min-width: 0; }
+  .tile-k { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .tile-v { font-weight: 700; font-size: 14px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile.wide { grid-column: 1 / -1; }
+  /* addresses are long: two lines instead of cutting them */
+  .tile-v.two { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
+
+  .desc-card { padding: 12px 14px; }
+  .desc {
+    margin: 4px 0 0; white-space: pre-line; overflow-wrap: anywhere; font-size: 14px; color: var(--text);
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .desc.open { display: block; -webkit-line-clamp: unset; }
+  .more {
+    background: none; border: 0; padding: 4px 0 0; margin: 0; font: inherit; font-size: 13px; font-weight: 700;
+    color: var(--amber-dark); cursor: pointer; width: auto; min-height: 0;
+  }
+
+  .contact { padding: 10px 12px; display: flex; align-items: center; gap: 10px; }
+  .avatar {
+    width: 38px; height: 38px; border-radius: 12px; flex: none; background: var(--navy); color: var(--amber);
+    display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px;
+  }
+  .contact-body { flex: 1; min-width: 0; }
+  .contact-k { font-size: 12px; color: var(--muted); }
+  .contact-v { font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .call {
+    width: 40px; height: 40px; border-radius: 12px; flex: none; background: var(--teal-bg); color: var(--teal);
+    display: flex; align-items: center; justify-content: center; text-decoration: none;
+  }
+  .call svg { width: 19px; height: 19px; }
+  .reason-card { padding: 12px 14px; background: var(--red-bg); border-color: transparent; color: var(--red); font-size: 14px; }
+  .reason-card p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; color: var(--text); }
+  .reason-card .tile-k { color: var(--red); }
+
+  /* ---- bottom bar ---- */
+  .bar {
+    flex: none;
+    background: #fff;
+    border-top: 1px solid var(--line);
+    padding: 12px 16px calc(12px + var(--safe-b));
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .btns { display: flex; gap: 10px; }
+  button, .btn {
+    font: inherit; font-weight: 800; font-size: 15px; min-height: 52px; border-radius: 15px;
+    cursor: pointer; padding: 10px 14px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none;
+  }
+  .btns .btn { white-space: nowrap; }
+  @media (max-width: 400px) { .btns .btn-primary svg { display: none; } .btns .btn { padding: 10px 10px; } }
+  @media (max-width: 340px) { .btn-pdf span { display: none; } .btn-pdf { min-width: 52px; } }
   button:disabled { opacity: .6; cursor: default; }
-  .btn-primary { background: var(--amber); color: #1d1405; border: 0; }
+  .btn svg { width: 19px; height: 19px; flex: none; }
+  .btn-primary { background: var(--amber); color: #1d1405; border: 0; flex: 1.5; }
   .btn-primary:hover:not(:disabled) { background: var(--amber-dark); }
-  .btn-danger { background: #fff; color: var(--red); border: 2px solid var(--red); }
-  .btn-ghost { background: #fff; color: var(--ink); border: 2px solid var(--line); }
-  .pdf { padding: 4px 22px 18px; }
-  .btn-pdf {
-    display: flex; align-items: center; justify-content: center; gap: 10px;
-    min-height: 48px; border-radius: 14px; border: 2px solid var(--navy); color: var(--navy);
-    background: #fff; font-weight: 700; font-size: 16px; text-decoration: none; padding: 10px 18px;
-  }
-  .btn-pdf:hover { background: #f4f6f9; }
+  .btn-danger { background: var(--red-bg); color: var(--red); border: 0; flex: 1; }
+  .btn-ghost { background: #fff; color: var(--text); border: 2px solid var(--line); }
+  .btn-pdf { background: var(--bg); color: var(--ink); border: 1px solid var(--line); flex: none; min-width: 64px; }
+  .btn-pdf.full { flex: 1; }
   .btn-pdf[aria-disabled="true"] { opacity: .6; pointer-events: none; }
-  .btn-pdf svg { width: 20px; height: 20px; flex: none; }
-  .pdf .error { margin-top: 10px; }
-  @media (min-width: 480px) { .btn-pdf { display: inline-flex; } }
-  .result { padding: 22px; text-align: center; }
-  .result .icon { font-size: 36px; line-height: 1; margin-bottom: 8px; }
+  a:focus-visible, button:focus-visible, textarea:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+
+  .result {
+    display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 15px; flex: 2; min-width: 0;
+  }
+  .result .r-ic {
+    width: 34px; height: 34px; border-radius: 11px; background: rgba(255, 255, 255, .7);
+    display: flex; align-items: center; justify-content: center; flex: none;
+  }
+  .result .r-ic svg { width: 18px; height: 18px; }
+  .result p { margin: 0; font-weight: 800; font-size: 14px; line-height: 1.3; }
+  .result small { display: block; font-weight: 600; font-size: 12px; opacity: .85; }
   .result.a { background: var(--green-bg); color: var(--green); }
   .result.r { background: var(--red-bg); color: var(--red); }
   .result.e { background: var(--orange-bg); color: var(--orange); }
-  .result p { margin: 4px 0 0; }
-  .result .reason { color: var(--ink); font-size: 15px; margin-top: 8px; white-space: pre-line; overflow-wrap: anywhere; }
-  .error { color: var(--red); background: var(--red-bg); border-radius: 12px; padding: 10px 14px; margin: 0; font-weight: 600; }
-  .footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 8px; padding: 0 12px; }
-  .loading, .fail { text-align: center; padding: 48px 22px; color: var(--muted); }
+
+  .error { color: var(--red); background: var(--red-bg); border-radius: 12px; padding: 9px 12px; margin: 0; font-weight: 600; font-size: 14px; }
+  .loading, .fail {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+    text-align: center; padding: 40px 24px; color: var(--muted);
+  }
   .spinner {
     width: 18px; height: 18px; border-radius: 50%;
     border: 3px solid currentColor; border-right-color: transparent;
-    animation: spin .7s linear infinite;
+    animation: spin .7s linear infinite; flex: none;
   }
+  .loading .spinner { width: 28px; height: 28px; color: var(--navy); }
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2s; } }
+
+  /* short phones: tighter spacing so everything still fits */
+  @media (max-height: 640px) {
+    .top { padding: 12px 16px 14px; }
+    .doc { margin-top: 10px; }
+    .doc-title { font-size: 20px; }
+    .content { padding: 10px 12px 8px; gap: 8px; }
+    .total { padding: 12px 14px; }
+    .t-value { font-size: 24px; }
+    .tile { padding: 8px 10px; }
+    .ic { width: 30px; height: 30px; }
+    button, .btn { min-height: 46px; }
+    .bar { padding-top: 10px; }
+  }
+
+  /* ---- confirm window ---- */
   .modal-bg {
     position: fixed; inset: 0; background: rgba(14, 42, 66, .55);
     display: flex; align-items: flex-end; justify-content: center; padding: 16px; z-index: 10;
   }
   @media (min-width: 480px) { .modal-bg { align-items: center; } }
   .modal {
-    background: #fff; border-radius: var(--radius); width: 100%; max-width: 480px;
+    background: #fff; border-radius: 22px; width: 100%; max-width: 440px;
     padding: 22px; box-shadow: 0 16px 40px rgba(0, 0, 0, .25);
   }
-  .modal h2 { font-size: 19px; margin: 0 0 8px; }
-  .modal p { margin: 0 0 16px; color: var(--muted); }
-  .modal .btns { display: grid; gap: 10px; margin-top: 16px; }
+  .modal h2 { font-size: 19px; margin: 0 0 6px; color: var(--ink); }
+  .modal p { margin: 0 0 14px; color: var(--muted); }
+  .modal .btns { margin-top: 16px; }
+  .modal .btns button { flex: 1; }
+  .label { display: block; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
   textarea {
-    width: 100%; min-height: 110px; font: inherit; padding: 12px; border-radius: 12px;
+    width: 100%; min-height: 96px; font: inherit; padding: 12px; border-radius: 12px;
     border: 2px solid var(--line); resize: vertical;
   }
-  .counter { text-align: right; font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .counter { text-align: right; font-size: 12px; color: var(--muted); margin-top: 4px; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
-<main class="wrap" id="app" aria-live="polite">
-  <div class="card"><div class="loading">Duke ngarkuar ofertën…</div></div>
+<main class="app" id="app" aria-live="polite">
+  <div class="loading"><span class="spinner"></span>Duke ngarkuar ofertën…</div>
   <noscript>
-    <div class="card"><div class="fail">Ju lutem aktivizoni JavaScript për të parë ofertën.</div></div>
+    <div class="fail">Ju lutem aktivizoni JavaScript për të parë ofertën.</div>
   </noscript>
 </main>
 
@@ -155,8 +271,8 @@
     </div>
     <p class="error" id="modal-error" hidden></p>
     <div class="btns">
-      <button type="button" id="modal-ok"></button>
       <button type="button" class="btn-ghost" id="modal-cancel">Anulo</button>
+      <button type="button" id="modal-ok"></button>
     </div>
   </div>
 </div>
@@ -174,6 +290,35 @@
   var MUAJT = ["janar", "shkurt", "mars", "prill", "maj", "qershor", "korrik",
                "gusht", "shtator", "tetor", "nëntor", "dhjetor"];
   var numri = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  // stroke icons (24×24), drawn with SVG paths
+  var IKONA = {
+    lokacioni: "M12 21s-7-6.2-7-11a7 7 0 1 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
+    siperfaqja: "M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6",
+    ambienti: "M3 11l9-7 9 7M5 9.5V20h14V9.5",
+    klienti: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
+    telefoni: "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2",
+    shkarko: "M12 3v12m0 0l-5-5m5 5l5-5M4 19h16",
+    ok: "M5 12.5l4.5 4.5L19 7.5",
+    jo: "M6 6l12 12M18 6L6 18",
+    ora: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2"
+  };
+
+  function ikona(emri) {
+    var ns = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+    var p = document.createElementNS(ns, "path");
+    p.setAttribute("d", IKONA[emri]);
+    svg.appendChild(p);
+    return svg;
+  }
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -203,6 +348,11 @@
     return o ? [o.emri, o.mbiemri].filter(Boolean).join(" ") : "";
   }
 
+  function inicialet(s) {
+    return String(s || "").split(/\s+/).filter(Boolean).slice(0, 2)
+      .map(function (w) { return w.charAt(0); }).join("").toUpperCase();
+  }
+
   function mundTePergjigjet(o) {
     return (o.statusi === "d" || o.statusi === "s") && !kaSkaduar(o.dataSkadimit);
   }
@@ -219,158 +369,192 @@
 
   function gabimFaqe(msg) {
     app.textContent = "";
-    var c = el("div", "card");
-    c.appendChild(el("div", "fail", msg));
-    app.appendChild(c);
+    app.appendChild(el("div", "fail", msg));
   }
 
-  function rresht(dl, label, value) {
+  // small info tile: colored icon + label + value (skipped when the value is empty)
+  function tile(grid, emri, ngjyra, label, value, wide, dyRreshta) {
     if (value === null || value === undefined || value === "") return;
-    var r = el("div", "row");
-    r.appendChild(el("dt", null, label));
-    r.appendChild(el("dd", null, value));
-    dl.appendChild(r);
+    var t = el("div", "card tile" + (wide ? " wide" : ""));
+    var ic = el("div", "ic");
+    ic.style.background = "var(--" + ngjyra + "-bg)";
+    ic.style.color = "var(--" + ngjyra + ")";
+    ic.appendChild(ikona(emri));
+    t.appendChild(ic);
+    var b = el("div", "tile-body");
+    b.appendChild(el("div", "tile-k", label));
+    var v = el("div", "tile-v" + (dyRreshta ? " two" : ""), value);
+    v.title = String(value);
+    b.appendChild(v);
+    t.appendChild(b);
+    grid.appendChild(t);
   }
 
   function render(o, mesazhGabimi, sapuPergjigj) {
     oferta = o;
     app.textContent = "";
     var kompania = (o.kompania && o.kompania.emri) || "";
-    if (kompania) document.title = "Ofertë #" + o.id + " · " + kompania;
+    document.title = "Ofertë #" + o.id + (kompania ? " · " + kompania : "");
 
-    var card = el("div", "card");
+    // ---- header: company, status, offer number + dates ----
+    var top = el("header", "top");
+    var row = el("div", "top-row");
+    var brand = el("div", "brand");
+    brand.appendChild(el("div", "logo", inicialet(kompania) || "O"));
+    brand.appendChild(el("div", "company", kompania || "Ofertë"));
+    row.appendChild(brand);
+    var s = o.statusi;
+    var pill = { a: "Pranuar", r: "Refuzuar", e: "Skaduar" }[s] ||
+               (kaSkaduar(o.dataSkadimit) ? "Skaduar" : "Në pritje");
+    row.appendChild(el("span", "pill" + ({ a: 1, r: 1, e: 1 }[s] ? " " + s : ""), pill));
+    top.appendChild(row);
 
-    // 1. Header
-    var head = el("header", "head");
-    if (kompania) head.appendChild(el("p", "company", kompania));
-    head.appendChild(el("h1", "title", "OFERTË"));
-    var meta = el("div", "meta");
-    meta.appendChild(el("div", null, "ID e ofertës: #" + o.id));
-    if (o.dataKrijimit) meta.appendChild(el("div", null, "Data: " + data(o.dataKrijimit)));
-    if (o.dataSkadimit) meta.appendChild(el("div", null, "E vlefshme deri më: " + data(o.dataSkadimit)));
-    head.appendChild(meta);
-
-    // 2. Status
-    var pill = { a: "Pranuar", r: "Refuzuar", e: "Skaduar" }[o.statusi];
-    if (pill) head.appendChild(el("span", "pill " + o.statusi, pill));
-    card.appendChild(head);
-
-    // 3. Parties
-    var parties = el("div", "section parties");
-    var per = el("div");
-    per.appendChild(el("p", "label", "Për"));
-    per.appendChild(el("p", "value", emriPlote(o.klienti) || "—"));
-    parties.appendChild(per);
-    var nga = el("div");
-    nga.appendChild(el("p", "label", "Nga"));
-    nga.appendChild(el("p", "value", emriPlote(o.menaxheri) || kompania || "—"));
-    if (o.menaxheri && o.menaxheri.numriITelefonit) {
-      var tel = el("a", null, o.menaxheri.numriITelefonit);
-      tel.href = "tel:" + String(o.menaxheri.numriITelefonit).replace(/[^\d+]/g, "");
-      var pt = el("p"); pt.appendChild(tel); nga.appendChild(pt);
+    var doc = el("div", "doc");
+    var h = el("h1", "doc-title", "Oferta ");
+    h.appendChild(el("span", null, "#" + o.id));
+    doc.appendChild(h);
+    var dates = el("div", "doc-dates");
+    if (o.dataKrijimit) {
+      var d1 = el("div", null, "Data: ");
+      d1.appendChild(el("b", null, data(o.dataKrijimit)));
+      dates.appendChild(d1);
     }
-    parties.appendChild(nga);
-    card.appendChild(parties);
-
-    // 4. Work details
-    var det = el("div", "section");
-    det.appendChild(el("p", "label", "Detajet e punës"));
-    var dl = el("dl", "rows");
-    rresht(dl, "Lokacioni", o.lokacioni);
-    if (o.siperfaqja !== null && o.siperfaqja !== undefined) rresht(dl, "Sipërfaqja", numri.format(Number(o.siperfaqja)) + " m²");
-    rresht(dl, "Ambienti", o.ambienti);
-    det.appendChild(dl);
-    if (o.pershkrimi) {
-      det.appendChild(el("p", "label", "Përshkrimi"));
-      det.appendChild(el("p", "desc", o.pershkrimi));
+    if (o.dataSkadimit) {
+      var d2 = el("div", null, "Vlen deri: ");
+      d2.appendChild(el("b", null, data(o.dataSkadimit)));
+      dates.appendChild(d2);
     }
-    card.appendChild(det);
+    doc.appendChild(dates);
+    top.appendChild(doc);
+    app.appendChild(top);
 
-    // 5. Totals
-    var tot = el("div", "section");
-    var dl2 = el("dl", "rows");
+    // ---- middle ----
+    var content = el("section", "content");
+
+    // total first: the number the client came for
     var kaTvsh = o.tvsh !== null && o.tvsh !== undefined && Number(o.tvsh) > 0;
-    rresht(dl2, "Nëntotali", para(o.pagesa));
-    if (kaTvsh) rresht(dl2, "TVSH (" + o.tvsh + "%)", para(o.tvshShuma));
-    tot.appendChild(dl2);
-    var t = el("div", "total");
-    t.appendChild(el("span", "t-label", "Totali"));
-    t.appendChild(el("span", "t-value", para(o.totali)));
-    tot.appendChild(t);
-    if (!kaTvsh) tot.appendChild(el("p", "note", "Çmimi nuk përfshin TVSH."));
-    card.appendChild(tot);
+    var tot = el("div", "card total");
+    var left = el("div");
+    left.appendChild(el("div", "t-label", "Totali"));
+    left.appendChild(el("div", "t-value", para(o.totali)));
+    left.appendChild(el("div", "t-sub", kaTvsh ? "Përfshin TVSH" : "Çmimi nuk përfshin TVSH"));
+    tot.appendChild(left);
+    if (kaTvsh) {
+      var side = el("div", "t-side");
+      var n1 = el("div", null, "Nëntotali ");
+      n1.appendChild(el("b", null, para(o.pagesa)));
+      side.appendChild(n1);
+      var n2 = el("div", null, "TVSH " + o.tvsh + "% ");
+      n2.appendChild(el("b", null, para(o.tvshShuma)));
+      side.appendChild(n2);
+      tot.appendChild(side);
+    }
+    content.appendChild(tot);
 
-    // PDF download (every status; shows the current state)
-    card.appendChild(butoniPdf());
+    // work details as small colored tiles
+    var grid = el("div", "grid");
+    tile(grid, "klienti", "purple", "Për", emriPlote(o.klienti) || "—");
+    if (o.siperfaqja !== null && o.siperfaqja !== undefined) {
+      tile(grid, "siperfaqja", "cyan", "Sipërfaqja", numri.format(Number(o.siperfaqja)) + " m²");
+    }
+    tile(grid, "ambienti", "blue", "Ambienti", o.ambienti);
+    tile(grid, "lokacioni", "red", "Lokacioni", o.lokacioni, grid.children.length % 2 === 0, true);
+    content.appendChild(grid);
 
-    // 6 / 7. Actions or final state
+    // description: 3 lines, "Shiko më shumë" opens the rest
+    if (o.pershkrimi) {
+      var dc = el("div", "card desc-card");
+      dc.appendChild(el("div", "tile-k", "Përshkrimi i punës"));
+      var p = el("p", "desc", o.pershkrimi);
+      dc.appendChild(p);
+      var more = el("button", "more", "Shiko më shumë");
+      more.type = "button";
+      more.hidden = true;
+      more.addEventListener("click", function () {
+        var open = p.classList.toggle("open");
+        more.textContent = open ? "Shiko më pak" : "Shiko më shumë";
+      });
+      dc.appendChild(more);
+      content.appendChild(dc);
+      // only offer the toggle when the text is really cut
+      requestAnimationFrame(function () { more.hidden = p.scrollHeight <= p.clientHeight + 1; });
+    }
+
+    // rejection reason
+    if (s === "r" && o.pershkrimiAnulimit) {
+      var rc = el("div", "card reason-card");
+      rc.appendChild(el("div", "tile-k", "Arsyeja e refuzimit"));
+      rc.appendChild(el("p", null, o.pershkrimiAnulimit));
+      content.appendChild(rc);
+    }
+
+    // who to ask
+    var emriM = emriPlote(o.menaxheri);
+    if (emriM || kompania) {
+      var c = el("div", "card contact");
+      c.appendChild(el("div", "avatar", inicialet(emriM || kompania)));
+      var cb = el("div", "contact-body");
+      cb.appendChild(el("div", "contact-k", "Për pyetje, kontaktoni"));
+      cb.appendChild(el("div", "contact-v", emriM || kompania));
+      c.appendChild(cb);
+      if (o.menaxheri && o.menaxheri.numriITelefonit) {
+        var tel = el("a", "call");
+        tel.href = "tel:" + String(o.menaxheri.numriITelefonit).replace(/[^\d+]/g, "");
+        tel.setAttribute("aria-label", "Telefono " + (emriM || kompania) + " " + o.menaxheri.numriITelefonit);
+        tel.appendChild(ikona("telefoni"));
+        c.appendChild(tel);
+      }
+      content.appendChild(c);
+    }
+    app.appendChild(content);
+
+    // ---- bottom bar: always visible ----
+    var bar = el("footer", "bar");
+    if (mesazhGabimi) bar.appendChild(el("p", "error", mesazhGabimi));
+    var btns = el("div", "btns");
     if (mundTePergjigjet(o)) {
-      var act = el("div", "actions");
-      if (mesazhGabimi) act.appendChild(el("p", "error", mesazhGabimi));
-      var prano = el("button", "btn-primary", "Pranoj ofertën");
-      prano.type = "button";
-      prano.addEventListener("click", function () { hapModal("prano"); });
-      var refuzo = el("button", "btn-danger", "Refuzoj");
+      btns.appendChild(butoniPdf(bar, false));
+      var refuzo = el("button", "btn btn-danger", "Refuzoj");
       refuzo.type = "button";
       refuzo.addEventListener("click", function () { hapModal("refuzo"); });
-      act.appendChild(prano);
-      act.appendChild(refuzo);
-      card.appendChild(act);
+      var prano = el("button", "btn btn-primary");
+      prano.type = "button";
+      prano.appendChild(ikona("ok"));
+      prano.appendChild(document.createTextNode("Pranoj ofertën"));
+      prano.addEventListener("click", function () { hapModal("prano"); });
+      btns.appendChild(refuzo);
+      btns.appendChild(prano);
     } else {
-      card.appendChild(gjendja(o, mesazhGabimi, sapuPergjigj));
+      btns.appendChild(gjendja(o, sapuPergjigj));
+      btns.appendChild(butoniPdf(bar, false));
     }
-
-    app.appendChild(card);
-
-    // 8. Footer
-    if (o.menaxheri) {
-      var f = "Për pyetje, kontaktoni " + emriPlote(o.menaxheri);
-      if (o.menaxheri.numriITelefonit) f += " · " + o.menaxheri.numriITelefonit;
-      app.appendChild(el("p", "footer", f));
-    }
-  }
-
-  function ikonaShkarko() {
-    var ns = "http://www.w3.org/2000/svg";
-    var svg = document.createElementNS(ns, "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("fill", "none");
-    svg.setAttribute("stroke", "currentColor");
-    svg.setAttribute("stroke-width", "2");
-    svg.setAttribute("stroke-linecap", "round");
-    svg.setAttribute("stroke-linejoin", "round");
-    svg.setAttribute("aria-hidden", "true");
-    var p = document.createElementNS(ns, "path");
-    p.setAttribute("d", "M12 3v12m0 0l-5-5m5 5l5-5M4 19h16");
-    svg.appendChild(p);
-    return svg;
+    bar.appendChild(btns);
+    app.appendChild(bar);
   }
 
   // A plain link (works on its own); JS only adds inline errors and a spinner
-  function butoniPdf() {
-    var box = el("div", "section pdf");
-    var a = el("a", "btn-pdf");
+  function butoniPdf(bar, full) {
+    var a = el("a", "btn btn-pdf" + (full ? " full" : ""));
     a.href = api + "/pdf";
     a.setAttribute("download", "");
-    a.appendChild(ikonaShkarko());
-    var tekst = el("span", null, "Shkarko PDF");
+    a.setAttribute("aria-label", "Shkarko PDF");
+    a.appendChild(ikona("shkarko"));
+    var tekst = el("span", null, "PDF");
     a.appendChild(tekst);
     var gabim = el("p", "error");
     gabim.hidden = true;
+    bar.appendChild(gabim);
 
     a.addEventListener("click", function (e) {
       if (!window.fetch || !window.URL || !URL.createObjectURL) return; // plain link
       e.preventDefault();
       gabim.hidden = true;
       a.setAttribute("aria-disabled", "true");
-      var spin = el("span", "spinner");
-      a.replaceChild(spin, a.firstChild);
-      tekst.textContent = "Duke krijuar PDF…";
+      a.replaceChild(el("span", "spinner"), a.firstChild);
 
       function rivendos() {
         a.removeAttribute("aria-disabled");
-        a.replaceChild(ikonaShkarko(), a.firstChild);
-        tekst.textContent = "Shkarko PDF";
+        a.replaceChild(ikona("shkarko"), a.firstChild);
       }
 
       fetch(a.href, { cache: "no-store" }).then(function (r) {
@@ -399,34 +583,32 @@
         gabim.hidden = false;
       });
     });
-
-    box.appendChild(a);
-    box.appendChild(gabim);
-    return box;
+    return a;
   }
 
-  function gjendja(o, mesazhGabimi, sapuPergjigj) {
+  // final state in the bottom bar (answered or expired)
+  function gjendja(o, sapuPergjigj) {
     var s = o.statusi === "a" || o.statusi === "r" ? o.statusi : "e";
     var box = el("div", "result " + s);
-    if (mesazhGabimi) box.appendChild(el("p", "error", mesazhGabimi));
+    var ic = el("div", "r-ic");
+    ic.appendChild(ikona(s === "a" ? "ok" : s === "r" ? "jo" : "ora"));
+    box.appendChild(ic);
+    var p;
     if (s === "a") {
-      box.appendChild(el("div", "icon", "✓"));
-      box.appendChild(el("p", null, sapuPergjigj ? "Faleminderit! Oferta u pranua." : "Oferta është pranuar."));
-      if (o.dataPranimit) box.appendChild(el("p", null, "Më " + data(o.dataPranimit)));
+      p = el("p", null, sapuPergjigj ? "Faleminderit! Oferta u pranua." : "Oferta është pranuar.");
+      if (o.dataPranimit) p.appendChild(el("small", null, "Më " + data(o.dataPranimit)));
     } else if (s === "r") {
-      box.appendChild(el("div", "icon", "✕"));
-      box.appendChild(el("p", null, sapuPergjigj ? "Oferta u refuzua. Faleminderit për përgjigjen." : "Oferta është refuzuar."));
-      if (o.dataAnulimit) box.appendChild(el("p", null, "Më " + data(o.dataAnulimit)));
-      if (o.pershkrimiAnulimit) box.appendChild(el("p", "reason", "Arsyeja: " + o.pershkrimiAnulimit));
+      p = el("p", null, sapuPergjigj ? "Oferta u refuzua. Faleminderit." : "Oferta është refuzuar.");
+      if (o.dataAnulimit) p.appendChild(el("small", null, "Më " + data(o.dataAnulimit)));
     } else {
-      box.appendChild(el("div", "icon", "⏱"));
-      box.appendChild(el("p", null, "Kjo ofertë ka skaduar."));
-      if (o.dataSkadimit) box.appendChild(el("p", null, "Ishte e vlefshme deri më " + data(o.dataSkadimit)));
+      p = el("p", null, "Kjo ofertë ka skaduar.");
+      if (o.dataSkadimit) p.appendChild(el("small", null, "Ishte e vlefshme deri më " + data(o.dataSkadimit)));
     }
+    box.appendChild(p);
     return box;
   }
 
-  // ---- Modal ----
+  // ---- Confirm window ----
   var modal = document.getElementById("modal");
   var mTitle = document.getElementById("modal-title");
   var mText = document.getElementById("modal-text");
@@ -448,7 +630,7 @@
       mTitle.textContent = "Pranimi i ofertës";
       mText.textContent = "A jeni i sigurt që dëshironi ta pranoni këtë ofertë?";
       mReason.hidden = true;
-      mOk.className = "btn-primary";
+      mOk.className = "btn btn-primary";
       mOk.textContent = "Po, pranoj";
     } else {
       mTitle.textContent = "Refuzimi i ofertës";
@@ -456,7 +638,7 @@
       mReason.hidden = false;
       reason.value = "";
       counter.textContent = "0 / 255";
-      mOk.className = "btn-danger";
+      mOk.className = "btn btn-danger";
       mOk.textContent = "Refuzo";
     }
     modal.hidden = false;
