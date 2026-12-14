@@ -24,5 +24,9 @@ public interface PagesaPuntoritRepository extends JpaRepository<PagesaPuntorit, 
     // Payments of many workers at once (workers report); puntori is only read for its id
     List<PagesaPuntorit> findByPuntori_IdInOrderByMuajiDesc(java.util.Collection<Long> idPuntoreve);
 
+    // One worker's payments for one month (muaji = 1st of the month), manager loaded for the worker report
+    @EntityGraph(attributePaths = {"menaxheri"})
+    List<PagesaPuntorit> findByPuntori_IdAndMuajiOrderByIdDesc(Long idPuntorit, LocalDate muaji);
+
     boolean existsByPuntori_IdAndMuaji(Long idPuntorit, LocalDate muaji);
 }

@@ -8,6 +8,7 @@ import com.example.moler.dto.PuntoriDTO.UpdatePuntoriDTO;
 import com.example.moler.model.puntori;
 import com.example.moler.repository.PuntoriRepository;
 import com.example.moler.service.DashboardService;
+import com.example.moler.service.RaportiPuntoritService;
 
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -27,13 +28,16 @@ public class PuntoriController {
     private final BCryptPasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
     private final DashboardService dashboardService;
+    private final RaportiPuntoritService raportiPuntoritService;
 
     public PuntoriController(
             PuntoriRepository puntoriRepository,
             BCryptPasswordEncoder passwordEncoder,
             JwtUtil jwtUtil,
-            DashboardService dashboardService
+            DashboardService dashboardService,
+            RaportiPuntoritService raportiPuntoritService
     ) {
+        this.raportiPuntoritService = raportiPuntoritService;
         this.puntoriRepository = puntoriRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtUtil = jwtUtil;
@@ -63,6 +67,31 @@ public class PuntoriController {
 
         return ResponseEntity.ok(
                 dashboardService.getPuntoriDashboard(puntoriId)
+        );
+    }
+
+    // GET /puntori/raportet?muaji=12&viti=2026 — own month: payments, verified days, debts.
+    // Worker id from the JWT; muaji / viti missing = current month
+    @GetMapping("/raportet")
+    public ResponseEntity<?> getRaportet(
+            @RequestHeader("Authorization") String authorization,
+            @RequestParam(required = false) Integer muaji,
+            @RequestParam(required = false) Integer viti
+    ) {
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "Nevoitet tokeni i autorizuar"));
+        }
+
+        String token = authorization.substring(7);
+
+        if (!"ROLE_PUNTOR".equals(jwtUtil.extractRole(token))) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "Nevoitet qasja e punonjësit"));
+        }
+
+        return ResponseEntity.ok(
+                raportiPuntoritService.raporti(jwtUtil.extractId(token), muaji, viti)
         );
     }
 

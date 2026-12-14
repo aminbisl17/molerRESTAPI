@@ -163,6 +163,7 @@ Access rules come from `SecurityConfig` **plus** extra role checks inside contro
 | POST | `/puntori/login` | public |
 | GET | `/puntori/dashboard` | `PuntoriDashboardResponse`: this month's verified days, `rrogaEAkumuluar` = sum of `pagesa_sot` of those days (not the current `rroga_ditore`, so it matches the manager reports), `paga` = that after pension/TAP (neto = bruto when payroll is off). Payments (`pagesat_puntoreve`) don't reduce it |
 | GET / PUT | `/puntori/data` | own profile; PUT may change only phone, username, password |
+| GET | `/puntori/raportet` | own month report (`RaportiPuntoritService`), worker id from the JWT. `?muaji=&viti=` optional (missing = current month, Europe/Skopje; `muaji` 1–12, `viti` 2000–2100, else 400) → `{muaji, viti, ditetEPunes (verified, half = 0.5), pagaEAkumuluar (sum `pagesa_sot`), pagesat[{idPageses, pagesaBruto, kaTap, tap, kaPension, kontributiPensionit, dataLeshimit, idMenaxherit, emriMenaxherit, mbiemriMenaxherit, pershkrimi}], borxhet[{idBorxhit, shumaEKerkuar, ePaguar, idMenaxherit, emriMenaxherit, mbiemriMenaxherit, dataEKerkeses, dataEAprovimit, dataEPageses, dataEPlanifikuarEKthimit, lloji, statusi}]}`. `pagesat` = rows of that month; `borxhet` = debts whose `data_e_aprovimit` is in that month, cancelled left out; `kaTap` / `kaPension` = amount > 0; `dataEKerkeses` = linked request's `data_krijimit`, else `dataEAprovimit`; `dataEPageses` = `data_e_perfundimit` |
 
 ### Clients — `KlientiController` `/klienti` (M)
 `POST /klienti`, `GET /klienti`, `GET /klienti/{id}`, `GET /klienti/{id}/projektet`, `PUT /klienti/{id}`, `DELETE /klienti/{id}` (fails if client has projects).
@@ -342,6 +343,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.49** (2026-12-14) — New `GET /puntori/raportet?muaji=&viti=` (P, worker from the JWT): the worker's month — verified days and gross pay, that month's payments (manager, release date, TAP / pension and whether they were withheld) and debts recorded that month (amount, repaid, manager, request / approval / paid dates, `k`/`t`). New `RaportiPuntoritService`, `dto/Raporti/PuntoriRaportiResponse`, queries `PagesaPuntoritRepository.findByPuntori_IdAndMuajiOrderByIdDesc` and `BorxhiRepository.findTeMuajitPaTeAnuluara`. No DB or `SecurityConfig` change (`/puntori/**` is already P). Tests: `RaportiPuntoritServiceTest`.
 
 - **v0.2.48** (2026-12-13) — Public offer page (`public-oferta/oferta.html`) redesigned; HTML/CSS/JS only, no API, DB or Java change.
   - One screen tall (`100dvh`): navy header (company, status pill, `Oferta #id`, dates), total card (subtotal / VAT on the side), colored tiles Për / Sipërfaqja / Ambienti / Lokacioni, description clamped to 3 lines ("Shiko më shumë"), rejection reason, manager contact with a call button. Only the middle scrolls.
