@@ -799,7 +799,38 @@ public class PrezencaService {
                 ditetGjithsej,
                 tap,
                 tap ? tatimService.pensioniPuntoriNeDate(dita1) : null,
-                puntoret
+                puntoret,
+                muajtPaPaguar(dita1)
         );
+    }
+
+    // Months before the current one where a worker earned more than was paid for that month:
+    // nothing registered in pagesat_puntoreve, or only a part. Newest month first.
+    private List<RaportiPuntoreveResponse.MuajPaPaguar> muajtPaPaguar(LocalDate muajiAktual) {
+
+        Map<Long, Map<LocalDate, BigDecimal>> paguar = new HashMap<>();
+        for (Object[] r : pagesaPuntoritRepository.sumBrutoPerMuajPara(muajiAktual)) {
+            paguar.computeIfAbsent(((Number) r[0]).longValue(), k -> new HashMap<>())
+                    .put((LocalDate) r[1], new BigDecimal(r[2].toString()));
+        }
+
+        List<RaportiPuntoreveResponse.MuajPaPaguar> muajt = new ArrayList<>();
+        for (Object[] r : prezencaRepository.findPagatMujorePara(muajiAktual)) {
+
+            Long idPuntorit = ((Number) r[0]).longValue();
+            LocalDate muaji = LocalDate.of(((Number) r[4]).intValue(), ((Number) r[5]).intValue(), 1);
+            BigDecimal pagesa = new BigDecimal(r[7].toString()).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal ePaguar = paguar.getOrDefault(idPuntorit, Map.of())
+                    .getOrDefault(muaji, BigDecimal.ZERO)
+                    .setScale(2, RoundingMode.HALF_UP);
+            BigDecimal mbetur = pagesa.subtract(ePaguar);
+
+            if (mbetur.signum() > 0) {
+                muajt.add(new RaportiPuntoreveResponse.MuajPaPaguar(
+                        idPuntorit, (String) r[1], (String) r[2], (String) r[3], muaji,
+                        ((Number) r[6]).doubleValue(), pagesa, ePaguar, mbetur));
+            }
+        }
+        return muajt;
     }
 }

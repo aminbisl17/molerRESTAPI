@@ -34,6 +34,15 @@ public interface PagesaPuntoritRepository extends JpaRepository<PagesaPuntorit, 
     // All workers' payments for one month (monthly report); puntori is only read for its id
     List<PagesaPuntorit> findByMuaji(LocalDate muaji);
 
+    // Gross paid per worker and month, for months before the given one. Row: [idPuntorit, muaji, shuma]
+    @Query("""
+        SELECT p.puntori.id, p.muaji, SUM(p.pagesaBruto)
+        FROM PagesaPuntorit p
+        WHERE p.muaji < :para
+        GROUP BY p.puntori.id, p.muaji
+    """)
+    List<Object[]> sumBrutoPerMuajPara(@Param("para") LocalDate para);
+
     // Same worker, month and gross amount registered in the last minute = double tap.
     // Uses the DB clock, like the default of data_leshimit (UTC on Azure, not local time).
     @Query(value = """

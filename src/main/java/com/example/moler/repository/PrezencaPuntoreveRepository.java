@@ -197,6 +197,22 @@ public interface PrezencaPuntoreveRepository
             @Param("deri") LocalDate deri
     );
 
+    // Verified days and gross pay per worker and month, only days before the given one
+    // (earlier unpaid months in GET /prezenca/raporti-puntoreve). Newest month first.
+    // Row: [idPuntorit, emri, mbiemri, pozita, viti, muaji, ditetEPunes, shuma]
+    @Query("""
+        SELECT pu.id, pu.emri, pu.mbiemri, pu.pozita, YEAR(p.dita), MONTH(p.dita),
+               SUM(CASE WHEN p.llojiOrarit = 'h' THEN 0.5 ELSE 1.0 END),
+               COALESCE(SUM(p.pagesaSot), 0)
+        FROM prezencapuntoreve p
+        JOIN p.puntori pu
+        WHERE p.statusi = 'v'
+          AND p.dita < :para
+        GROUP BY pu.id, pu.emri, pu.mbiemri, pu.pozita, YEAR(p.dita), MONTH(p.dita)
+        ORDER BY YEAR(p.dita) DESC, MONTH(p.dita) DESC, pu.emri, pu.mbiemri, pu.id
+    """)
+    List<Object[]> findPagatMujorePara(@Param("para") LocalDate para);
+
     // Of the given ids, the attendance that includes at least one of this manager's projects
     @Query("""
         SELECT p
