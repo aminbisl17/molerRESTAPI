@@ -10,8 +10,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * A worker's payment for one month (table pagesat_puntoreve, in every tenant schema).
- * One row per worker per month (UQ_pagesat_puntoreve_puntori_muaji); muaji is always
+ * A payment to a worker for one month (table pagesat_puntoreve, in every tenant schema).
+ * A worker can have several payments for the same month; muaji is always
  * stored as the first day of the month. data_leshimit is set by the DB default.
  * The FK to puntori has no cascade: a worker with payments can't be deleted.
  * menaxheri (optional) is the manager the payment is linked to; FK without cascade.

@@ -27,7 +27,9 @@ public record RaportiPuntoreveResponse(
             double ditetEPunes,        // this worker's days this month
             BigDecimal pagesaTotale,   // this worker's sum of pagesa_sot
             List<DitaPunes> ditet,     // oldest day first
-            List<PagesaData> pagesat   // all registered payments (pagesat_puntoreve), newest month first
+            List<PagesaData> pagesat,  // all registered payments (pagesat_puntoreve), newest month first
+            BigDecimal ePaguar,        // gross already paid for this month
+            BigDecimal mbetur          // pagesaTotale - ePaguar; negative = paid in advance
     ) {}
 
     public record PagesaData(

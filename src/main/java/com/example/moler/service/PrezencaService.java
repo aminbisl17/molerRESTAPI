@@ -687,18 +687,28 @@ public class PrezencaService {
         // Rates valid on the first day of the month, read once for all workers
         PagaKalkulator kalkulator = tatimService.kalkulatorIPages(muaji.atDay(1));
 
+        Map<Long, BigDecimal> paguarSipasPuntorit = new HashMap<>();
+        pagesaPuntoritRepository.findByMuaji(muaji.atDay(1)).forEach(pg -> paguarSipasPuntorit
+                .merge(pg.getPuntori().getId(), pg.getPagesaBruto(), BigDecimal::add));
+
         return prezencaRepository
                 .findRaportiMujor(muaji.atDay(1), muaji.atEndOfMonth())
                 .stream()
                 .map(r -> {
                     BigDecimal bruto = new BigDecimal(r[4].toString()).setScale(2, RoundingMode.HALF_UP);
+                    Long idPuntorit = ((Number) r[0]).longValue();
+                    BigDecimal ePaguar = paguarSipasPuntorit
+                            .getOrDefault(idPuntorit, BigDecimal.ZERO)
+                            .setScale(2, RoundingMode.HALF_UP);
                     return new RaportiMujorResponse(
-                            ((Number) r[0]).longValue(),
+                            idPuntorit,
                             (String) r[1],
                             (String) r[2],
                             ((Number) r[3]).doubleValue(),
                             bruto,
-                            kalkulator.llogarit(bruto)
+                            kalkulator.llogarit(bruto),
+                            ePaguar,
+                            bruto.subtract(ePaguar)
                     );
                 })
                 .toList();
@@ -725,7 +735,7 @@ public class PrezencaService {
         Map<Long, List<RaportiPuntoreveResponse.PagesaData>> pagesatSipasPuntorit = new HashMap<>();
         if (!sipasPuntorit.isEmpty()) {
             pagesaPuntoritRepository
-                    .findByPuntori_IdInOrderByMuajiDesc(sipasPuntorit.keySet())
+                    .findByPuntori_IdInOrderByMuajiDescIdDesc(sipasPuntorit.keySet())
                     .forEach(pg -> pagesatSipasPuntorit
                             .computeIfAbsent(pg.getPuntori().getId(), k -> new ArrayList<>())
                             .add(new RaportiPuntoreveResponse.PagesaData(
@@ -764,10 +774,20 @@ public class PrezencaService {
             ditetGjithsej += ditet;
             pagatGjithsej = pagatGjithsej.add(pagesa);
 
+            List<RaportiPuntoreveResponse.PagesaData> pagesat =
+                    pagesatSipasPuntorit.getOrDefault(pu.getId(), List.of());
+
+            // Only this month's payments reduce what is still owed for this month
+            BigDecimal ePaguar = pagesat.stream()
+                    .filter(pg -> dita1.equals(pg.muaji()))
+                    .map(RaportiPuntoreveResponse.PagesaData::pagesaBruto)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add)
+                    .setScale(2, RoundingMode.HALF_UP);
+
             puntoret.add(new RaportiPuntoreveResponse.PuntoriRaport(
                     pu.getId(), pu.getEmri(), pu.getMbiemri(), pu.getPozita(),
                     ditet, pagesa, ditetDto,
-                    pagesatSipasPuntorit.getOrDefault(pu.getId(), List.of())));
+                    pagesat, ePaguar, pagesa.subtract(ePaguar)));
         }
 
         boolean tap = TenantContext.isPayrollEnabled();

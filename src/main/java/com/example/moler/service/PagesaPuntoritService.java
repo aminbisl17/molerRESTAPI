@@ -24,10 +24,11 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
-/** Monthly worker payments (pagesat_puntoreve). Any manager can manage any worker's payments. */
+/** Worker payments (pagesat_puntoreve), one or more per month. Any manager can manage any worker's payments. */
 @Service
 public class PagesaPuntoritService {
 
@@ -61,7 +62,7 @@ public class PagesaPuntoritService {
             throw new IllegalArgumentException("Muaji eshte i detyrueshem.");
         }
 
-        puntori p = puntoriRepository.findById(request.idPuntorit())
+        puntori p = puntoriRepository.findMeBllokimById(request.idPuntorit())
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Puntori nuk ekziston: " + request.idPuntorit()));
 
@@ -75,8 +76,13 @@ public class PagesaPuntoritService {
 
         LocalDate muaji = request.muaji().withDayOfMonth(1);
 
-        if (pagesaRepository.existsByPuntori_IdAndMuaji(p.getId(), muaji)) {
-            throw new KonfliktException("Pagesa per kete puntor per kete muaj ekziston tashme.");
+        BigDecimal pagesaBruto = shuma(request.pagesaBruto(), "Pagesa bruto", true);
+
+        // Several payments per month are allowed; only an accidental repeat is refused.
+        // The worker's row is locked above, so two simultaneous taps can't both pass.
+        if (pagesaRepository.countTeNjejtaNeMinutenEFundit(p.getId(), muaji, pagesaBruto) > 0) {
+            throw new KonfliktException(
+                    "Kjo pagese sapo u regjistrua. Nese doni ta regjistroni perseri, prisni nje minute.");
         }
 
         PagesaPuntorit pagesa = new PagesaPuntorit();
@@ -84,16 +90,24 @@ public class PagesaPuntoritService {
         pagesa.setMenaxheri(m);
         pagesa.setPershkrimi(pershkrimi);
         pagesa.setMuaji(muaji);
-        pagesa.setPagesaBruto(shuma(request.pagesaBruto(), "Pagesa bruto", true));
+        pagesa.setPagesaBruto(pagesaBruto);
         pagesa.setTap(shuma(request.tap(), "TAP", false));
         pagesa.setKontributiPensionit(kontributi(request.kontributiPensionit()));
 
-        // Flush now so a double tap (UQ_pagesat_puntoreve_puntori_muaji) fails inside this call
+        // Flush now so a DB error fails inside this call
         PagesaPuntorit ruajtur = pagesaRepository.saveAndFlush(pagesa);
 
         njoftoPuntorin(ruajtur);
 
         return toResponse(ruajtur);
+    }
+
+    /** Total gross of the given payments (0.00 if none). */
+    static BigDecimal totaliBruto(Collection<PagesaPuntorit> pagesat) {
+        return pagesat.stream()
+                .map(PagesaPuntorit::getPagesaBruto)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
     }
 
     // Sent after commit (NotificationService); a failure never undoes the payment
@@ -146,7 +160,7 @@ public class PagesaPuntoritService {
             throw new ResourceNotFoundException("Puntori nuk ekziston: " + idPuntorit);
         }
 
-        return pagesaRepository.findByPuntori_IdOrderByMuajiDesc(idPuntorit)
+        return pagesaRepository.findByPuntori_IdOrderByMuajiDescIdDesc(idPuntorit)
                 .stream()
                 .map(this::toResponse)
                 .toList();

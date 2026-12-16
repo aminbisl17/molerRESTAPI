@@ -93,6 +93,8 @@ class RaportiPuntoritServiceTest {
         assertEquals(2026, r.viti());
         assertEquals(2.5, r.ditetEPunes());
         assertEquals(new BigDecimal("60.00"), r.pagaEAkumuluar());
+        assertEquals(new BigDecimal("800.00"), r.ePaguar());
+        assertEquals(new BigDecimal("-740.00"), r.mbetur()); // paid in advance
 
         var p = r.pagesat().getFirst();
         assertEquals(3L, p.idPageses());
@@ -125,6 +127,8 @@ class RaportiPuntoritServiceTest {
         assertEquals(tani.getYear(), r.viti());
         assertEquals(0.0, r.ditetEPunes());
         assertEquals(new BigDecimal("0.00"), r.pagaEAkumuluar());
+        assertEquals(new BigDecimal("0.00"), r.ePaguar());
+        assertEquals(new BigDecimal("0.00"), r.mbetur());
         assertTrue(r.pagesat().isEmpty());
         assertTrue(r.borxhet().isEmpty());
     }

@@ -79,9 +79,11 @@ public class RaportiPuntoritService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add)
                 .setScale(2, RoundingMode.HALF_UP);
 
-        List<PuntoriRaportiResponse.Pagesa> pagesat = pagesaRepository
-                .findByPuntori_IdAndMuajiOrderByIdDesc(idPuntorit, fillimi)
-                .stream()
+        List<PagesaPuntorit> pagesatEMuajit =
+                pagesaRepository.findByPuntori_IdAndMuajiOrderByIdDesc(idPuntorit, fillimi);
+        BigDecimal ePaguar = PagesaPuntoritService.totaliBruto(pagesatEMuajit);
+
+        List<PuntoriRaportiResponse.Pagesa> pagesat = pagesatEMuajit.stream()
                 .map(RaportiPuntoritService::pagesa)
                 .toList();
 
@@ -91,7 +93,8 @@ public class RaportiPuntoritService {
                 .map(RaportiPuntoritService::borxh)
                 .toList();
 
-        return new PuntoriRaportiResponse(m, v, ditetEPunes, paga, pagesat, borxhet);
+        return new PuntoriRaportiResponse(m, v, ditetEPunes, paga, pagesat, borxhet,
+                ePaguar, paga.subtract(ePaguar));
     }
 
     private static PuntoriRaportiResponse.Pagesa pagesa(PagesaPuntorit p) {

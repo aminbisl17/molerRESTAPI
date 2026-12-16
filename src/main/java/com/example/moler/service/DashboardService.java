@@ -6,6 +6,7 @@ import com.example.moler.exception.ResourceNotFoundException;
 import com.example.moler.model.prezencapuntoreve;
 import com.example.moler.repository.KerkesaRepository;
 import com.example.moler.repository.KlientiRepository;
+import com.example.moler.repository.PagesaPuntoritRepository;
 import com.example.moler.repository.PrezencaPuntoreveRepository;
 import com.example.moler.repository.ProjektiDetajetRepository;
 import com.example.moler.repository.ProjektiRepository;
@@ -31,6 +32,7 @@ public class DashboardService {
     private final KlientiRepository klientiRepository;
     private final KerkesaRepository kerkesaRepository;
     private final TatimService tatimService;
+    private final PagesaPuntoritRepository pagesaRepository;
 
     public DashboardService(
             PuntoriRepository puntoriRepository,
@@ -39,8 +41,10 @@ public class DashboardService {
             ProjektiDetajetRepository projektiDetajetRepository,
             KlientiRepository klientiRepository,
             KerkesaRepository kerkesaRepository,
-            TatimService tatimService
+            TatimService tatimService,
+            PagesaPuntoritRepository pagesaRepository
     ) {
+        this.pagesaRepository = pagesaRepository;
         this.tatimService = tatimService;
         this.kerkesaRepository = kerkesaRepository;
         this.puntoriRepository = puntoriRepository;
@@ -117,8 +121,16 @@ public class DashboardService {
         long nrKerkesave = kerkesaRepository.countByPuntori_IdAndStatusi(idPuntorit, "w");
 
         // Pay after pension + TAP (rates valid on the first day of the month)
-        var paga = tatimService.llogaritPagen(rroga, fillimi);
+        PagaKalkulator kalkulator = tatimService.kalkulatorIPages(fillimi);
+        var paga = kalkulator.llogarit(rroga);
 
-        return new PuntoriDashboardResponse(ditet, rroga, nrKerkesave, paga);
+        // What is still owed: earned minus already paid for this month. TAP is progressive, so
+        // the net is the difference of the two nets, not the net of the difference.
+        BigDecimal ePaguar = PagesaPuntoritService.totaliBruto(
+                pagesaRepository.findByPuntori_IdAndMuajiOrderByIdDesc(idPuntorit, fillimi));
+        BigDecimal mbeturNeto = paga.neto().subtract(kalkulator.llogarit(ePaguar).neto());
+
+        return new PuntoriDashboardResponse(
+                ditet, rroga, nrKerkesave, paga, ePaguar, rroga.subtract(ePaguar), mbeturNeto);
     }
 }

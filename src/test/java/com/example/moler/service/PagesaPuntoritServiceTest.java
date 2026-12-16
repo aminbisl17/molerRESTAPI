@@ -50,7 +50,7 @@ class PagesaPuntoritServiceTest {
         puntor.setId(7L);
         puntor.setEmri("Arben");
         puntor.setMbiemri("Krasniqi");
-        when(puntoriRepository.findById(7L)).thenReturn(Optional.of(puntor));
+        when(puntoriRepository.findMeBllokimById(7L)).thenReturn(Optional.of(puntor));
         when(pagesaRepository.saveAndFlush(any(PagesaPuntorit.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
     }
@@ -103,8 +103,17 @@ class PagesaPuntoritServiceTest {
     }
 
     @Test
-    void regjistro_sameMonthTwice_conflict() {
-        when(pagesaRepository.existsByPuntori_IdAndMuaji(7L, LocalDate.of(2026, 12, 1))).thenReturn(true);
+    void regjistro_severalPaymentsInOneMonth() {
+        regjistro(new RegjistroPagesenRequest(7L, null, null, LocalDate.of(2026, 12, 15), new BigDecimal("500"), null, null));
+        regjistro(new RegjistroPagesenRequest(7L, null, null, LocalDate.of(2026, 12, 31), new BigDecimal("400"), null, null));
+
+        verify(pagesaRepository, times(2)).saveAndFlush(any());
+    }
+
+    @Test
+    void regjistro_doubleTap_conflict() {
+        when(pagesaRepository.countTeNjejtaNeMinutenEFundit(
+                7L, LocalDate.of(2026, 12, 1), new BigDecimal("900.00"))).thenReturn(1);
 
         assertThrows(KonfliktException.class, () -> regjistro(new RegjistroPagesenRequest(7L, null, null, LocalDate.of(2026, 12, 5), new BigDecimal("900"), null, null)));
         verify(pagesaRepository, never()).saveAndFlush(any());

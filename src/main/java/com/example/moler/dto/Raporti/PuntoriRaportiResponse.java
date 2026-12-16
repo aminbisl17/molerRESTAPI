@@ -12,7 +12,9 @@ public record PuntoriRaportiResponse(
         double ditetEPunes,          // verified days in the month, half day = 0.5
         BigDecimal pagaEAkumuluar,   // sum of pagesa_sot of those days (gross)
         List<Pagesa> pagesat,        // payments for this month, newest first
-        List<Borxh> borxhet          // debts recorded this month (not cancelled), newest first
+        List<Borxh> borxhet,         // debts recorded this month (not cancelled), newest first
+        BigDecimal ePaguar,          // gross paid for this month (sum of pagesat)
+        BigDecimal mbetur            // pagaEAkumuluar - ePaguar; negative = paid in advance
 ) {
 
     public record Pagesa(

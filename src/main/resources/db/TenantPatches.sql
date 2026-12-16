@@ -132,6 +132,18 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes
         ON [{{SCHEMA}}].[pagesat_puntoreve] (id_menaxherit);
 GO
 
+-- pagesat_puntoreve: several payments per month (sql/migrations/2026-12-16_pagesat_puntoreve_shume_pagesa.sql)
+ALTER TABLE [{{SCHEMA}}].[pagesat_puntoreve]
+    DROP CONSTRAINT IF EXISTS UQ_pagesat_puntoreve_puntori_muaji;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes
+               WHERE object_id = OBJECT_ID(N'[{{SCHEMA}}].[pagesat_puntoreve]')
+                 AND name = N'IX_pagesat_puntoreve_puntori_muaji')
+    CREATE NONCLUSTERED INDEX IX_pagesat_puntoreve_puntori_muaji
+        ON [{{SCHEMA}}].[pagesat_puntoreve] (id_puntorit, muaji);
+GO
+
 -- projekti_detajet: amount paid (sql/migrations/2026-12-12_projekti_detajet_e_paguar.sql)
 IF COL_LENGTH(N'[{{SCHEMA}}].[projekti_detajet]', N'e_paguar') IS NULL
     ALTER TABLE [{{SCHEMA}}].[projekti_detajet]
