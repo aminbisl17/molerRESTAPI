@@ -89,6 +89,16 @@ public interface PrezencaPuntoreveRepository
             @Param("idMenaxherit") Long idMenaxherit
     );
 
+    // Managers who have at least one attendance waiting for verification (on one of their projects)
+    @Query("""
+        SELECT DISTINCT m.menaxheri.id
+        FROM prezencapuntoreve p, PrezencaPuntoreveDetajet d, ProjektiPrezencaMenaxheret m
+        WHERE p.statusi = 'nv'
+          AND d.prezenca = p
+          AND m.projekti = d.projekti
+    """)
+    List<Long> findMenaxheriIdsMePaVerifikuara();
+
     // A worker's attendance in one status between two days (inclusive)
     List<prezencapuntoreve> findByPuntori_IdAndStatusiAndDitaBetween(
             Long idPuntorit,

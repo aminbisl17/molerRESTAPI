@@ -599,6 +599,11 @@ public TenantInfo findByKey(String tenantKey) {
             tenantKey
     );
 }
+    /** All active tenants (for scheduled jobs that run for every company). */
+    public List<TenantInfo> findActive() {
+        return jdbcTemplate.query(TENANT_SELECT + "WHERE t.is_active = 1", TENANT_MAPPER);
+    }
+
     // --------------------------------------------------
     // FIND TENANT BY PUBLIC OFFER LINK TOKEN (dbo.oferta_linket)
     // --------------------------------------------------

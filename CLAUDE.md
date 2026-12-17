@@ -61,6 +61,7 @@ Code, DB columns and API fields are in **Albanian**. Glossary:
 | `SECRET_KEY` | HMAC key for JWT signing (HS256) — set in application.properties; don't print or commit new secrets |
 | `EXPO_ACCESS_TOKEN` (optional) | Only needed if Expo "Enhanced push security" is on |
 | `PUBLIC_BASE_URL` (optional) → `app.public-base-url` | Base of public offer links (`<base>/oferta/<token>`). Empty = host of the current request |
+| `KUJTESA_PREZENCAVE_CRON` (optional) → `app.kujtesa-prezencave.cron` | Time of the manager attendance reminder, Spring cron in Europe/Skopje time. Default `0 0 20 * * *` (20:00 every day); `-` turns it off |
 | `WHATSAPP_VERIFY_TOKEN` → `app.whatsapp.verify-token` | Verify token for the Meta WhatsApp webhook (same string as in Meta's "Verify token" field). Empty = verification always fails |
 
 ## 3. Package layout (`src/main/java/com/example/moler/`)
@@ -68,7 +69,7 @@ Code, DB columns and API fields are in **Albanian**. Glossary:
 | Package | Contents |
 |---|---|
 | `authentication/` | `TenantFilter` (resolves tenant), `JwtAuthFilter` (validates JWT, sets Spring Security auth), `JwtUtil` (create/parse tokens) |
-| `configuration/` | `SecurityConfig` (URL rules, auth managers, BCrypt), multi-tenancy (`TenantContext`, `TenantIdentifierResolver`, `SchemaMultiTenantConnectionProvider`, `HibernateTenantConfig`), `AsyncConfig` (@EnableAsync) |
+| `configuration/` | `SecurityConfig` (URL rules, auth managers, BCrypt), multi-tenancy (`TenantContext`, `TenantIdentifierResolver`, `SchemaMultiTenantConnectionProvider`, `HibernateTenantConfig`), `AsyncConfig` (@EnableAsync), `SchedulingConfig` (@EnableScheduling) |
 | `controller/` | REST controllers (see §5) |
 | `service/` | Business logic. Big ones: `ProjektiService`, `PrezencaService`, `KerkesaService`, `NotificationService`, `TenantService`; `CompanyService` (company account, JDBC on `dbo.companyauth`) |
 | `repository/` | Spring Data JPA repositories (derived queries + some `@Query`/`@EntityGraph`) |
@@ -310,10 +311,11 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 | `borxhet.metoda_e_pageses` | `k` kompensim i rroges (taken from pay), `t` tjeter (other) |
 | `borxhet.statusi` | `w` ne pritje (default), `p` paguar, `d` shtyre, `c` anuluar |
 | `push_tokens.platform` | `a` android, `i` ios |
-| `njoftim.tipi` | `prezenca_e_re`, `prezenca_verifikuar`, `prezenca_anuluar`, `prezenca_fshire`, `kerkesa_e_re`, `kerkesa_e_aprovuar`, `kerkesa_e_refuzuar`, `puntori_perditesuar`, `oferta_pranuar`, `oferta_refuzuar`, `pagesa_leshuar`; `null` = manual message |
+| `njoftim.tipi` | `prezenca_e_re`, `prezenca_kujtese`, `prezenca_verifikuar`, `prezenca_anuluar`, `prezenca_fshire`, `kerkesa_e_re`, `kerkesa_e_aprovuar`, `kerkesa_e_refuzuar`, `puntori_perditesuar`, `oferta_pranuar`, `oferta_refuzuar`, `pagesa_leshuar`; `null` = manual message |
 
 ## 7. Cross-cutting behavior
 
+- **Attendance reminder** (`KujtesaPrezencaveService`, `@Scheduled`, 20:00 Europe/Skopje, see `app.kujtesa-prezencave.cron`): for every active tenant (`TenantService.findActive`) it sets `TenantContext` by hand, finds the managers with at least one `nv` attendance on one of their projects (`PrezencaPuntoreveRepository.findMenaxheriIdsMePaVerifikuara`) and sends them "Keni pjesëmarrje të paverifikuara të punëtorëve, verifiko tani." (tipi `prezenca_kujtese`, data `url=/pjesemarrjet`). One failing tenant is logged and skipped. Runs on every app instance: if the Web App is ever scaled out, managers get one reminder per instance.
 - **Notifications** (`NotificationService`): saves one `njoftimet` row per recipient, then pushes to all their devices via `ExpoPushSender` (`@Async`, batches of 100 to `https://exp.host/--/api/v2/push/send`, deletes tokens reported `DeviceNotRegistered`). When called inside a transaction, it runs **after commit** in its own transaction, so a notification failure never rolls back the business action.
 - **Dashboards** (`DashboardService`): manager — active workers, `nv` attendance on own projects, active projects (`e`+`w`), sum of `e_paguar` of projects completed this month, client count. Worker — verified days this month, earned pay this month (sum of `pagesa_sot`), own waiting requests.
 - **Errors** (`GlobalExceptionHandler`): SQL Server codes 2627/2601 (unique) and 547 (FK/check) are turned into 400 with Albanian messages.
@@ -344,6 +346,7 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
 
+- **v0.2.52** (2026-12-17) — Evening attendance reminder for managers: new `KujtesaPrezencaveService` (`@Scheduled` 20:00 Europe/Skopje, new `SchedulingConfig` with `@EnableScheduling`) goes through every active tenant (new `TenantService.findActive`), finds managers with `nv` attendance on their projects (new `PrezencaPuntoreveRepository.findMenaxheriIdsMePaVerifikuara`) and notifies them ("Keni pjesëmarrje të paverifikuara të punëtorëve, verifiko tani.", new tipi `prezenca_kujtese`, data `url=/pjesemarrjet`). Time set by new optional env var `KUJTESA_PREZENCAVE_CRON` (`-` = off). No DB or API change. Added `KujtesaPrezencaveServiceTest`.
 - **v0.2.51** (2026-12-16) — `GET /prezenca/raporti-puntoreve` has a new list `muajtPaPaguar` (additive): earlier months not paid or only partly paid, also for workers without days this month. Months worked before payments were registered in the app show as unpaid until a payment is added. New queries `PrezencaPuntoreveRepository.findPagatMujorePara`, `PagesaPuntoritRepository.sumBrutoPerMuajPara`. No DB change. Test: `PrezencaServiceRaportiTest`.
 
 - **v0.2.50** (2026-12-16) — Several payments per worker per month, and the amount still owed.
