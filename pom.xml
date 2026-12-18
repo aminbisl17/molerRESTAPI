@@ -117,6 +117,13 @@
     <scope>runtime</scope>
 </dependency>
 
+<!-- Sent.dm: OTP codes by SMS / WhatsApp (SentDmOtpDerguesi) -->
+<dependency>
+    <groupId>dm.sent</groupId>
+    <artifactId>sent-java</artifactId>
+    <version>0.53.0</version>
+</dependency>
+
 		<!-- Offer PDF: HTML -> PDF (CSS 2.1, PDFBox 3). Also brings PDFBox, used in tests to read text back. -->
 		<dependency>
 			<groupId>io.github.openhtmltopdf</groupId>

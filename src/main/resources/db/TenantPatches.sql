@@ -251,3 +251,26 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes
     CREATE UNIQUE NONCLUSTERED INDEX UX_borxhet_id_kerkeses ON [{{SCHEMA}}].[borxhet] (id_kerkeses)
         WHERE id_kerkeses IS NOT NULL AND statusi <> N'c';
 GO
+
+-- verifikimi_otp: OTP codes for changing the phone number and for a forgotten password
+-- (sql/migrations/2026-12-18_verifikimi_otp.sql)
+IF OBJECT_ID(N'[{{SCHEMA}}].[verifikimi_otp]', N'U') IS NULL
+    CREATE TABLE [{{SCHEMA}}].[verifikimi_otp] (
+        [id]                [bigint] IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        [numri_telefonit]   [nvarchar](20)  NOT NULL,
+        [qellimi]           [char](2)       NOT NULL,
+        [lloji_perdoruesit] [char](2)       NOT NULL,
+        [id_perdoruesit]    [bigint]        NOT NULL,
+        [kodi_hash]         [nvarchar](255) NOT NULL,
+        [tentativat]        [int]           NOT NULL DEFAULT 0,
+        [data_krijimit]     [datetime2](7)  NOT NULL,
+        [data_skadimit]     [datetime2](7)  NOT NULL,
+        [data_perdorimit]   [datetime2](7)  NULL
+    );
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes
+               WHERE object_id = OBJECT_ID(N'[{{SCHEMA}}].[verifikimi_otp]') AND name = N'IX_verifikimi_otp_telefoni')
+    CREATE NONCLUSTERED INDEX IX_verifikimi_otp_telefoni
+        ON [{{SCHEMA}}].[verifikimi_otp] (numri_telefonit, qellimi, data_krijimit);
+GO

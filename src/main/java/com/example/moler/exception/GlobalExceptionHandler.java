@@ -39,6 +39,26 @@ public class GlobalExceptionHandler {
                 ));
     }
 
+    @ExceptionHandler(TeShumeKerkesaException.class)
+    public ResponseEntity<?> handleTooManyRequests(TeShumeKerkesaException ex) {
+
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .body(Map.of(
+                        "status", 429,
+                        "message", ex.getMessage()
+                ));
+    }
+
+    @ExceptionHandler(DergimiDeshtoiException.class)
+    public ResponseEntity<?> handleSendFailed(DergimiDeshtoiException ex) {
+
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(Map.of(
+                        "status", 503,
+                        "message", ex.getMessage()
+                ));
+    }
+
         @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<?> handleBadRequest(IllegalArgumentException ex) {
 

@@ -24,6 +24,10 @@ public class JwtUtil {
     public static final String ROLE_COMPANY = "ROLE_COMPANY";
     public static final String TYPE_COMPANY_ACCESS = "COMPANY_ACCESS";
     public static final String TYPE_COMPANY_REFRESH = "COMPANY_REFRESH";
+    public static final String TYPE_PASSWORD_RESET = "PASSWORD_RESET";
+
+    public static final long PASSWORD_RESET_TOKEN_EXPIRATION =
+            1000L * 60 * 10;
 
     private final SecretKey key;
 
@@ -131,6 +135,52 @@ public class JwtUtil {
                 ))
                 .signWith(key, SignatureAlgorithm.HS256)
                 .compact();
+    }
+
+    // --------------------------------------------------
+    // PASSWORD RESET TOKEN (after a verified OTP code)
+    // --------------------------------------------------
+
+    // Only accepted by POST /auth/fjalekalimi/ndrysho. Its type keeps it from passing
+    // validateToken (no type) or any other validator. otpId = verifikimi_otp row, used once.
+    public String generatePasswordResetToken(
+            Long id,
+            String role,
+            Long tenantId,
+            Long otpId
+    ) {
+        return Jwts.builder()
+                .setSubject(String.valueOf(id))
+                .claim("id", id)
+                .claim("role", role)
+                .claim("tenantId", tenantId)
+                .claim("otpId", otpId)
+                .claim("type", TYPE_PASSWORD_RESET)
+                .setIssuedAt(new Date())
+                .setExpiration(new Date(
+                        System.currentTimeMillis()
+                                + PASSWORD_RESET_TOKEN_EXPIRATION
+                ))
+                .signWith(key, SignatureAlgorithm.HS256)
+                .compact();
+    }
+
+    public boolean validatePasswordResetToken(String token) {
+        try {
+            return TYPE_PASSWORD_RESET.equals(
+                    getClaims(token).get("type", String.class)
+            );
+
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public Long extractOtpId(String token) {
+        Object otpId = getClaims(token).get("otpId");
+        return otpId instanceof Number number
+                ? number.longValue()
+                : null;
     }
 
     // --------------------------------------------------

@@ -206,6 +206,9 @@ public class SecurityConfig {
 
                 .requestMatchers("/push-token").hasAnyRole("PUNTOR", "MENAXHER")
 
+                // Own account: change phone number with an OTP code (OtpController)
+                .requestMatchers("/llogaria/**").hasAnyRole("PUNTOR", "MENAXHER")
+
                 .requestMatchers("/njoftimet", "/njoftimet/**").hasAnyRole("PUNTOR", "MENAXHER")
 
                 // Requests: both roles; approve / decline is checked as manager-only in KerkesaController

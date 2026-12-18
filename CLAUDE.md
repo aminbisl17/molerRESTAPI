@@ -63,6 +63,10 @@ Code, DB columns and API fields are in **Albanian**. Glossary:
 | `PUBLIC_BASE_URL` (optional) → `app.public-base-url` | Base of public offer links (`<base>/oferta/<token>`). Empty = host of the current request |
 | `KUJTESA_PREZENCAVE_CRON` (optional) → `app.kujtesa-prezencave.cron` | Time of the manager attendance reminder, Spring cron in Europe/Skopje time. Default `0 0 20 * * *` (20:00 every day); `-` turns it off |
 | `WHATSAPP_VERIFY_TOKEN` → `app.whatsapp.verify-token` | Verify token for the Meta WhatsApp webhook (same string as in Meta's "Verify token" field). Empty = verification always fails |
+| `SENT_DM_API_KEY` → `app.sent.api-key` | Sent.dm API key for OTP codes. Empty = the app starts, but every code request → 503 |
+| `OTP_TEMPLATE_SLUG` (optional) → `app.otp.template-slug` | Sent.dm template with an `otp` parameter. Default `kodi_i_verifikimit_whatsapp` |
+| `OTP_KANALI` (optional) → `app.otp.kanali` | Sent.dm channel. Default `sent`; empty = not sent in the request |
+| `OTP_PREFIKSI_SHTETIT` (optional) → `app.otp.prefiksi-i-shtetit` | Country code added to local numbers (`045…` → `+38345…`). Default `383` |
 
 ## 3. Package layout (`src/main/java/com/example/moler/`)
 
@@ -76,6 +80,7 @@ Code, DB columns and API fields are in **Albanian**. Glossary:
 | `model/` | JPA entities (several class names are lowercase, e.g. `puntori`, `menaxheri`, `projekti`) |
 | `dto/` | Java `record` request/response types, grouped by feature folder |
 | `exception/` | `GlobalExceptionHandler`, `ResourceNotFoundException`, `KonfliktException` (→409) |
+| `otp/` | `OtpDerguesi` (sends a code) + `SentDmOtpDerguesi` (Sent.dm SDK `dm.sent:sent-java` 0.53.0, client created on first use), `TelefoniFormat` (phone → E.164) |
 | `publik/` | public offer link: `PublicOfertaPaths` (path/token matching), `PublicOfertaPages` (HTML pages + headers), `PublicRateLimitFilter`, `OfertaLinkuRegjistri` (`dbo.oferta_linket`, token generation), `OfertaFormat` (Albanian money/date/m² formats, filename slug, XHTML escaping), `PdfLogger` (OpenHTMLtoPDF logging → SLF4J) |
 
 Style used across the code: controllers often read the user id/role directly from the `Authorization` header via `JwtUtil` (not from `SecurityContext`); services throw `IllegalArgumentException` (→400), `ResourceNotFoundException` (→404), `AccessDeniedException` (→403). Error messages to users are in Albanian. Responses for errors look like `{"status": 400, "message": "..."}` or `{"message": "..."}`.
@@ -137,6 +142,18 @@ Access rules come from `SecurityConfig` **plus** extra role checks inside contro
 | POST | `/auth/menaxheri/logout` | only clears a `refreshToken` cookie (204) |
 | POST | `/auth/company/register` | **creates a new tenant** (schema + SQL login + tables); no `X-Tenant-ID` |
 | POST | `/auth/company/login`, `/refresh`, `/enrollment/code`, `/enrollment/verify` | see §4 |
+
+### OTP codes — `OtpController` (`OtpService`, table `verifikimi_otp`)
+Codes: 6 digits, BCrypt hash, valid 5 min, 5 attempts (counted atomically; a correct try counts too), a new code replaces the user's older open one. Sending: max 1 per minute and 5 per hour per number (+ 5 per hour per user for a phone change). Numbers are compared after normalizing to E.164 (`TelefoniFormat`), because saved numbers come in any form. Sent.dm failure / no key → 503, too many → 429 (`DergimiDeshtoiException`, `TeShumeKerkesaException`).
+| Method | Path | Access | Notes |
+|---|---|---|---|
+| POST | `/auth/fjalekalimi/kodi` | public (+ `X-Tenant-ID`) | `{lloji: "menaxher"/"puntor", numriTelefonit}` → always 200 `{message, skadonPasMinutave}`: unknown number, inactive worker, several users with the number or too many codes send nothing (numbers can't be probed) |
+| POST | `/auth/fjalekalimi/verifiko` | public | `{lloji, numriTelefonit, kodi}` → `{resetToken, skadonPasMinutave: 10}`; wrong / expired / no attempts left → 400. The code stays open until the password is changed |
+| POST | `/auth/fjalekalimi/ndrysho` | public | `{resetToken, fjalekalimiRi}` (min 8) → 204. Marks the code used (token works once); token tenant must match. Existing JWTs stay valid |
+| POST | `/llogaria/telefoni/kodi` | P/M | `{numriTelefonit}` = the **new** number, the code goes there. Current number or used by another user of the same type → 400 |
+| PUT | `/llogaria/telefoni` | P/M | `{numriTelefonit, kodi}` → `{numriTelefonit}`, saved in E.164 form. The number is checked before the code, so a taken number doesn't use the code up |
+
+Reset token (`JwtUtil.generatePasswordResetToken`): `type=PASSWORD_RESET`, `id`, `role`, `tenantId`, `otpId`, 10 min; no other validator accepts it. The old direct phone changes (`PUT /puntori/data`, `PUT /menaxheri/update`) still work without a code until the app uses the new flow.
 
 ### Company account — `CompanyController` `/company` (C only: company token + `X-Tenant-ID`)
 | Method | Path | Notes |
@@ -291,6 +308,7 @@ Response: `{id, idPuntorit, emri, mbiemri, idMenaxherit, emriMenaxherit, mbiemri
 | `Oferta` | `ofertat` | price quote: FK `id_menaxherit`, `id_klientit` (both nullable, DB `ON DELETE CASCADE`), lokacioni, siperfaqja DECIMAL(10,2), ambienti, pershkrimi NVARCHAR(MAX) (optional, no length limit), pagesa DECIMAL(18,2), `TVSH` INT, data_krijimit (DB default, read back via `@Generated`), `id_projektit` (nullable FK → `projekti`, `ON DELETE SET NULL`), `statusi` CHAR(1) default `d` (CK: `d`/`s`/`a`/`r`/`e`), `data_skadimit`, `data_pranimit` / `data_anulimit` (**set by trigger `TR_ofertat_statusi_dates`** when statusi becomes `a` / `r`, cleared when it leaves; read back via `@Generated` on insert+update), `pershkrimi_anulimit` NVARCHAR(MAX), `link_token` VARCHAR(64) (unique filtered index), `data_krijimit_linkut`, `data_shikimit`. Base table in `TenantTemplate.sql`; existing tenants: `sql/migrations/2026-12-04_ofertat.sql`, then `2026-12-06_ofertat_statusi_projekti.sql` and `2026-12-06_ofertat_linku.sql` (**not in the template yet: re-export it**) |
 | `PagesaPuntorit` | `pagesat_puntoreve` | worker payment for a month (several per month allowed): FK `id_puntorit` → `puntori` (**no cascade**: a worker with payments can't be deleted → 400), optional `id_menaxherit` BIGINT (FK `FK_pagesat_puntoreve_menaxheri` → `menaxheri`, no cascade: a manager linked to payments can't be deleted; index `IX_pagesat_puntoreve_id_menaxherit`), `pershkrimi` NVARCHAR(500) null, `muaji` DATE (always the 1st), `pagesa_bruto` DECIMAL(18,2), `TAP` DECIMAL(18,2) null, `kontributi_pensionit` **INT** null, `data_leshimit` (DB default `SYSDATETIME()`, read back via `@Generated`). Index `IX_pagesat_puntoreve_puntori_muaji` (`id_puntorit, muaji`), not unique since 2026-12-16. Existing tenants: `sql/migrations/2026-12-09_pagesat_puntoreve.sql`, `2026-12-09_pagesat_puntoreve_menaxheri.sql`, `2026-12-16_pagesat_puntoreve_shume_pagesa.sql`; new tenants: `db/TenantPatches.sql` (**not in the template yet: re-export it**) |
 | `Borxhi` | `borxhet` | worker debt: `id_puntorit` / `id_menaxherit` BIGINT null (FKs `FK_borxhet_puntori` / `FK_borxhet_menaxheri`, **no cascade**: a worker or manager with debts can't be deleted), `shuma` DECIMAL(18,2) default 0.0, `metoda_e_pageses` NVARCHAR(1) (CK `k`/`t`), `data_e_aprovimit` DATETIME2 (DB default `SYSDATETIME()`, read back via `@Generated`), `data_e_planifikuar_e_kthimit` DATE null, `paguar` DECIMAL(18,2) default 0.0 (CK 0 ≤ `paguar` ≤ `shuma`), `statusi` NVARCHAR(1) default `w` (CK), `data_e_perfundimit` DATETIME2 (CK: set exactly when `p`), `data_e_anulimit` DATETIME2 (CK: set exactly when `c`), `data_e_shtyrjes` DATE, `pershkrimi` / `pershkrimi_i_shtyrjes` / `pershkrimi_i_anulimit` NVARCHAR(500) null, `id_kerkeses` BIGINT null (FK `FK_borxhet_kerkesat`, no cascade; filtered unique index `UX_borxhet_id_kerkeses` = one debt that isn't cancelled per request). Dates are filled by `BorxhiService`, not a trigger: by hand in SQL set status and date together. Existing tenants: `sql/migrations/2026-12-12_borxhet.sql`, then `2026-12-12_borxhet_statusi.sql` and `2026-12-12_borxhet_kerkesa.sql`; new tenants: `db/TenantPatches.sql` (**not in the template yet: re-export it**) |
+| `VerifikimiOtp` | `verifikimi_otp` | OTP codes: `numri_telefonit` NVARCHAR(20) (E.164, where the code went), `qellimi` CHAR(2), `lloji_perdoruesit` CHAR(2), `id_perdoruesit` BIGINT (no FK), `kodi_hash` NVARCHAR(255), `tentativat` INT default 0, `data_krijimit` / `data_skadimit` / `data_perdorimit` DATETIME2, **all set by `OtpService` (Europe/Skopje), no DB default**; `data_perdorimit` set = used or replaced. Index `IX_verifikimi_otp_telefoni` (`numri_telefonit, qellimi, data_krijimit`). Rows older than 1 day are deleted when a new code is sent. Existing tenants: `sql/migrations/2026-12-18_verifikimi_otp.sql` (run 2026-12-18); new tenants: `db/TenantPatches.sql` (**not in the template yet**) |
 | `PushToken` | `push_tokens` | expo_token (unique), platform, owner = one worker or one manager |
 
 Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) are filled by the DB — never set them from Java. Schema changes must be done in SQL Server by hand (and in every tenant schema). Migration scripts are kept in `sql/migrations/` (named `YYYY-MM-DD_<name>.sql`, re-runnable, not run automatically).
@@ -311,6 +329,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 | `borxhet.metoda_e_pageses` | `k` kompensim i rroges (taken from pay), `t` tjeter (other) |
 | `borxhet.statusi` | `w` ne pritje (default), `p` paguar, `d` shtyre, `c` anuluar |
 | `push_tokens.platform` | `a` android, `i` ios |
+| `verifikimi_otp.qellimi` | `NT` ndrysho telefonin, `HF` harruar fjalekalimin |
+| `verifikimi_otp.lloji_perdoruesit` | `MN` menaxheri, `PU` puntori |
 | `njoftim.tipi` | `prezenca_e_re`, `prezenca_kujtese`, `prezenca_verifikuar`, `prezenca_anuluar`, `prezenca_fshire`, `kerkesa_e_re`, `kerkesa_e_aprovuar`, `kerkesa_e_refuzuar`, `puntori_perditesuar`, `oferta_pranuar`, `oferta_refuzuar`, `pagesa_leshuar`; `null` = manual message |
 
 ## 7. Cross-cutting behavior
@@ -332,7 +352,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 - `/error` is `permitAll` in `SecurityConfig`: an unhandled exception is forwarded there without JWT auth, so without it every 500 showed up as 403.
 - `GET /company/me` reads the legal rates from `dbo.tatimet` with JDBC (app login), not through the tenant connection, so it works even if a tenant user lacks `GRANT SELECT ON dbo.tatimet`. Tax **calculations** still read through the tenant connection and need that grant.
 - If `sql/migrations/2026-12-03_companyauth_normat.sql` (v0.2.13, removed in v0.2.15) was run, `dbo.companyauth` has unused columns `tvsh_perqindja`, `pensioni_puntori_perqindja`, `pensioni_punedhenesi_perqindja`; they can be dropped.
-- The enrollment code is returned in the API response (dev mode); production should send it via email/SMS.
+- The enrollment code is returned in the API response (dev mode); production should send it via email/SMS (`OtpDerguesi` could be reused).
+- The forgotten-password lookup loads all managers / workers of the tenant to compare normalized numbers (fine for small companies). Two users of the same type with one number → no code is sent to either.
 - `ofertat` FKs must reference `menaxheri` / `klienti` (not `menaxheret` / `klientet`). An earlier ad-hoc script used the wrong names and silently skipped the FKs; `sql/migrations/2026-12-04_ofertat.sql` creates the table where missing, adds `pershkrimi` where missing, and adds the FKs.
 - `.vscode/` is gitignored.
 - A Spring bean with more than one constructor (e.g. an extra one for tests with a `Clock`) **must mark the real one `@Autowired`**, or the app fails at startup ("No default constructor found"; v0.2.22 went down this way). CI skips tests, so `BeanKonstruktoretTest` / `MolerApplicationTests` only help when tests are run locally.
@@ -345,6 +366,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.53** (2026-12-18) — OTP codes through Sent.dm (new Maven dependency `dm.sent:sent-java` 0.53.0). New table `verifikimi_otp` (already added by hand in every tenant schema; record `sql/migrations/2026-12-18_verifikimi_otp.sql`; new tenants via `db/TenantPatches.sql`). New `OtpController` / `OtpService`: forgotten password `POST /auth/fjalekalimi/kodi`, `/verifiko` (→ reset token), `/ndrysho`; phone change `POST /llogaria/telefoni/kodi`, `PUT /llogaria/telefoni` (P/M in `SecurityConfig`). New reset token type `PASSWORD_RESET` in `JwtUtil`, 429 / 503 handlers. Existing endpoints unchanged. **Set `SENT_DM_API_KEY` in Azure** (optional `OTP_TEMPLATE_SLUG`, `OTP_KANALI`, `OTP_PREFIKSI_SHTETIT`). Tests: `OtpServiceTest`, `TelefoniFormatTest`, `SentDmOtpDerguesiTest`.
 
 - **v0.2.52** (2026-12-17) — Evening attendance reminder for managers: new `KujtesaPrezencaveService` (`@Scheduled` 20:00 Europe/Skopje, new `SchedulingConfig` with `@EnableScheduling`) goes through every active tenant (new `TenantService.findActive`), finds managers with `nv` attendance on their projects (new `PrezencaPuntoreveRepository.findMenaxheriIdsMePaVerifikuara`) and notifies them ("Keni pjesëmarrje të paverifikuara të punëtorëve, verifiko tani.", new tipi `prezenca_kujtese`, data `url=/pjesemarrjet`). Time set by new optional env var `KUJTESA_PREZENCAVE_CRON` (`-` = off). No DB or API change. Added `KujtesaPrezencaveServiceTest`.
 - **v0.2.51** (2026-12-16) — `GET /prezenca/raporti-puntoreve` has a new list `muajtPaPaguar` (additive): earlier months not paid or only partly paid, also for workers without days this month. Months worked before payments were registered in the app show as unpaid until a payment is added. New queries `PrezencaPuntoreveRepository.findPagatMujorePara`, `PagesaPuntoritRepository.sumBrutoPerMuajPara`. No DB change. Test: `PrezencaServiceRaportiTest`.
