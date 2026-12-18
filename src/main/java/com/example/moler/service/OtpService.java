@@ -25,12 +25,12 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.List;
 import java.util.Optional;
 
 /**
  * One-time codes (table verifikimi_otp) for:
- * - a forgotten password (public, user found by phone number): kodi -> verifiko (reset token) -> ndrysho;
+ * - a forgotten password (public, user found by username + type, code sent to the phone saved on the
+ *   account): kodi -> verifiko (reset token) -> ndrysho;
  * - changing the phone number (logged-in user): the code goes to the NEW number, then it is saved.
  * Codes: 6 digits, BCrypt hash, valid 5 min, 5 attempts, a new code replaces the older one.
  * Sending: at most 1 per minute and 5 per hour per number (and 5 per hour per user for a phone change).
@@ -112,16 +112,24 @@ public class OtpService {
     // ==================================================
 
     /**
-     * Sends a code if an active user of this type has this number. Unknown number, inactive worker or
-     * too many codes: nothing is sent and the caller still answers the same, so numbers can't be probed.
+     * Sends a code to the phone saved on the account with this username (manager or worker, as the login
+     * button picked). Unknown username, inactive worker, no valid phone saved or too many codes: nothing is
+     * sent and the caller still answers the same, so usernames can't be probed.
      */
     @Transactional
-    public void dergoKodinPerFjalekalimin(String lloji, String numriTelefonit) {
+    public void dergoKodinPerFjalekalimin(String lloji, String username) {
         String l = llojiNgaApi(lloji);
-        String numri = normalizo(numriTelefonit);
+        kontrolloUsername(username);
 
-        Optional<Perdoruesi> perdoruesi = gjejSipasTelefonit(l, numri);
-        if (perdoruesi.isEmpty()) {
+        Optional<Perdoruesi> perdoruesi = gjejSipasUsername(l, username);
+        String numri = perdoruesi
+                .map(p -> TelefoniFormat.normalizo(p.numriTelefonit(), prefiksiIShtetit))
+                .orElse(null);
+        if (numri == null) {
+            if (perdoruesi.isPresent()) {
+                log.warn("OTP (forgot password): user {} {} has no valid phone number, no code sent",
+                        l, perdoruesi.get().id());
+            }
             return;
         }
 
@@ -139,13 +147,17 @@ public class OtpService {
      * The code stays open until the password is changed. A wrong code still uses an attempt (committed).
      */
     @Transactional(noRollbackFor = IllegalArgumentException.class)
-    public String verifikoKodinPerFjalekalimin(String lloji, String numriTelefonit, String kodi) {
+    public String verifikoKodinPerFjalekalimin(String lloji, String username, String kodi) {
         String l = llojiNgaApi(lloji);
-        String numri = normalizo(numriTelefonit);
+        kontrolloUsername(username);
         kontrolloFormatinEKodit(kodi);
 
-        Perdoruesi p = gjejSipasTelefonit(l, numri)
+        Perdoruesi p = gjejSipasUsername(l, username)
                 .orElseThrow(() -> new IllegalArgumentException(KODI_NUK_U_GJET));
+        String numri = TelefoniFormat.normalizo(p.numriTelefonit(), prefiksiIShtetit);
+        if (numri == null) {
+            throw new IllegalArgumentException(KODI_NUK_U_GJET);
+        }
 
         VerifikimiOtp otp = kontrolloKodin(p, numri, QELLIMI_FJALEKALIMI, kodi, tani());
 
@@ -219,7 +231,7 @@ public class OtpService {
         krijoDheDergo(p, numri, QELLIMI_TELEFONI, tani);
     }
 
-    /** Checks the code sent to the new number and saves that number (E.164 form). Returns it. */
+    /** Checks the code sent to the new number and saves it (0XXXXXXXX for +383 numbers). Returns the saved form. */
     @Transactional(noRollbackFor = IllegalArgumentException.class)
     public String ndryshoTelefonin(String roli, Long idPerdoruesit, String numriRi, String kodi) {
         String l = llojiNgaRoli(roli);
@@ -237,19 +249,29 @@ public class OtpService {
             throw new IllegalArgumentException(KODI_NUK_U_GJET);
         }
 
+        // Saved in the same form as every other number (0XXXXXXXX for the home country)
+        String ruajtur = neFormenERuajtur(numri);
+
         if (LLOJI_MENAXHER.equals(l)) {
             menaxheri m = menaxheriRepository.findById(p.id())
                     .orElseThrow(() -> new ResourceNotFoundException("Menaxheri nuk u gjet."));
-            m.setNumriTelefonit(numri);
+            m.setNumriTelefonit(ruajtur);
             menaxheriRepository.saveAndFlush(m);
         } else {
             puntori pu = puntoriRepository.findById(p.id())
                     .orElseThrow(() -> new ResourceNotFoundException("Punëtori nuk u gjet."));
-            pu.setNumriTelefonit(numri);
+            pu.setNumriTelefonit(ruajtur);
             puntoriRepository.saveAndFlush(pu);
         }
 
-        return numri;
+        return ruajtur;
+    }
+
+    // +38344123456 -> 044123456 (the app and the other endpoints store numbers this way);
+    // a foreign number stays in E.164 form
+    private String neFormenERuajtur(String e164) {
+        String vendor = "+" + prefiksiIShtetit;
+        return e164.startsWith(vendor) ? "0" + e164.substring(vendor.length()) : e164;
     }
 
     // ==================================================
@@ -314,30 +336,18 @@ public class OtpService {
                 numri, qellimi, tani.minusHours(1)) < MAX_KODE_NE_ORE;
     }
 
-    // Saved numbers may be in any form, so they are compared after normalizing.
-    // Several users with the same number: nobody is picked.
-    private Optional<Perdoruesi> gjejSipasTelefonit(String lloji, String numri) {
-        List<Perdoruesi> gjetur;
+    // Forgotten password: the account with this username; workers only while active
+    private Optional<Perdoruesi> gjejSipasUsername(String lloji, String username) {
+        String u = username.trim();
 
         if (LLOJI_MENAXHER.equals(lloji)) {
-            gjetur = menaxheriRepository.findAll().stream()
-                    .filter(m -> TelefoniFormat.teNjejte(m.getNumriTelefonit(), numri, prefiksiIShtetit))
-                    .map(m -> new Perdoruesi(LLOJI_MENAXHER, m.getId(), m.getNumriTelefonit()))
-                    .toList();
-        } else {
-            gjetur = puntoriRepository.findAll().stream()
-                    .filter(p -> p.getStatusi() != null && "a".equalsIgnoreCase(p.getStatusi().trim()))
-                    .filter(p -> TelefoniFormat.teNjejte(p.getNumriTelefonit(), numri, prefiksiIShtetit))
-                    .map(p -> new Perdoruesi(LLOJI_PUNTOR, p.getId(), p.getNumriTelefonit()))
-                    .toList();
+            return menaxheriRepository.findByUsername(u)
+                    .map(m -> new Perdoruesi(LLOJI_MENAXHER, m.getId(), m.getNumriTelefonit()));
         }
 
-        if (gjetur.size() > 1) {
-            log.warn("OTP: {} users of type {} share one phone number, no code sent", gjetur.size(), lloji);
-            return Optional.empty();
-        }
-
-        return gjetur.stream().findFirst();
+        return puntoriRepository.findByUsername(u)
+                .filter(p -> p.getStatusi() != null && "a".equalsIgnoreCase(p.getStatusi().trim()))
+                .map(p -> new Perdoruesi(LLOJI_PUNTOR, p.getId(), p.getNumriTelefonit()));
     }
 
     private Perdoruesi gjejSipasId(String lloji, Long id) {
@@ -385,6 +395,12 @@ public class OtpService {
             throw new IllegalArgumentException("Numri i telefonit nuk është valid.");
         }
         return numri;
+    }
+
+    private static void kontrolloUsername(String username) {
+        if (username == null || username.isBlank()) {
+            throw new IllegalArgumentException("Emri i përdoruesit është i obligueshëm.");
+        }
     }
 
     private static void kontrolloFormatinEKodit(String kodi) {

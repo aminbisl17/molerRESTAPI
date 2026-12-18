@@ -30,13 +30,13 @@ public class OtpController {
         this.jwtUtil = jwtUtil;
     }
 
-    // Same answer whether the number exists or not
+    // Same answer whether the username exists or not
     @PostMapping("/auth/fjalekalimi/kodi")
     public ResponseEntity<?> kerkoKodinPerFjalekalimin(@RequestBody KerkoKodinFjalekalimitRequest body) {
-        otpService.dergoKodinPerFjalekalimin(body.lloji(), body.numriTelefonit());
+        otpService.dergoKodinPerFjalekalimin(body.lloji(), body.username());
 
         return ResponseEntity.ok(Map.of(
-                "message", "Nëse numri është i regjistruar, kodi u dërgua.",
+                "message", "Nëse llogaria ekziston, kodi u dërgua në numrin e telefonit të saj.",
                 "skadonPasMinutave", OtpService.VLEFSHMERIA_MINUTA
         ));
     }
@@ -44,7 +44,7 @@ public class OtpController {
     @PostMapping("/auth/fjalekalimi/verifiko")
     public ResponseEntity<?> verifikoKodinPerFjalekalimin(@RequestBody VerifikoKodinFjalekalimitRequest body) {
         String resetToken = otpService.verifikoKodinPerFjalekalimin(
-                body.lloji(), body.numriTelefonit(), body.kodi());
+                body.lloji(), body.username(), body.kodi());
 
         return ResponseEntity.ok(Map.of(
                 "resetToken", resetToken,

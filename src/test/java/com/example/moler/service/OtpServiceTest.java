@@ -55,17 +55,21 @@ class OtpServiceTest {
         menaxher.setId(1L);
         menaxher.setNumriTelefonit("045 380 871");
         menaxher.setPassword("old");
+        menaxher.setUsername("besa");
         menaxherTjeter.setId(2L);
         menaxherTjeter.setNumriTelefonit("044111222");
 
         puntor.setId(7L);
         puntor.setNumriTelefonit("049555666");
         puntor.setStatusi("a");
+        puntor.setUsername("arben");
 
         when(menaxheriRepository.findAll()).thenReturn(List.of(menaxher, menaxherTjeter));
         when(menaxheriRepository.findById(1L)).thenReturn(Optional.of(menaxher));
         when(puntoriRepository.findAll()).thenReturn(List.of(puntor));
         when(puntoriRepository.findById(7L)).thenReturn(Optional.of(puntor));
+        when(menaxheriRepository.findByUsername("besa")).thenReturn(Optional.of(menaxher));
+        when(puntoriRepository.findByUsername("arben")).thenReturn(Optional.of(puntor));
         when(otpRepository.saveAndFlush(any(VerifikimiOtp.class))).thenAnswer(inv -> {
             VerifikimiOtp o = inv.getArgument(0);
             o.setId(100L);
@@ -81,8 +85,8 @@ class OtpServiceTest {
     }
 
     // Sends a code and returns {saved row, plain code}
-    private Object[] dergoFjalekalimin(String lloji, String numri) {
-        service.dergoKodinPerFjalekalimin(lloji, numri);
+    private Object[] dergoFjalekalimin(String lloji, String username) {
+        service.dergoKodinPerFjalekalimin(lloji, username);
         ArgumentCaptor<VerifikimiOtp> rreshti = ArgumentCaptor.forClass(VerifikimiOtp.class);
         ArgumentCaptor<String> kodi = ArgumentCaptor.forClass(String.class);
         verify(otpRepository).saveAndFlush(rreshti.capture());
@@ -101,8 +105,9 @@ class OtpServiceTest {
     // ---------- forgotten password ----------
 
     @Test
-    void fjalekalimi_dergon_numriNormalizohet() {
-        Object[] r = dergoFjalekalimin("menaxher", "+383 45 380 871");
+    void fjalekalimi_dergonNeNumrinELlogarise() {
+        // saved as "045 380 871": sent to the normalized form
+        Object[] r = dergoFjalekalimin("menaxher", " besa ");
         VerifikimiOtp o = (VerifikimiOtp) r[0];
         String kodi = (String) r[1];
 
@@ -120,8 +125,8 @@ class OtpServiceTest {
     }
 
     @Test
-    void fjalekalimi_numerIPanjohur_asgjeNukDergohet() {
-        service.dergoKodinPerFjalekalimin("menaxher", "049000000");
+    void fjalekalimi_usernameIPanjohur_asgjeNukDergohet() {
+        service.dergoKodinPerFjalekalimin("menaxher", "askush");
         verify(derguesi, never()).dergo(anyString(), anyString());
         verify(otpRepository, never()).saveAndFlush(any());
     }
@@ -129,7 +134,7 @@ class OtpServiceTest {
     @Test
     void fjalekalimi_puntorJoaktiv_asgjeNukDergohet() {
         puntor.setStatusi("ja");
-        service.dergoKodinPerFjalekalimin("puntor", "049555666");
+        service.dergoKodinPerFjalekalimin("puntor", "arben");
         verify(derguesi, never()).dergo(anyString(), anyString());
     }
 
@@ -140,7 +145,7 @@ class OtpServiceTest {
         when(otpRepository.findFirstByNumriTelefonitAndQellimiOrderByIdDesc("+38345380871", "HF"))
                 .thenReturn(Optional.of(iFundit));
 
-        service.dergoKodinPerFjalekalimin("menaxher", "045380871");
+        service.dergoKodinPerFjalekalimin("menaxher", "besa");
         verify(derguesi, never()).dergo(anyString(), anyString());
     }
 
@@ -149,30 +154,49 @@ class OtpServiceTest {
         when(otpRepository.countByNumriTelefonitAndQellimiAndDataKrijimitAfter(eq("+38345380871"), eq("HF"), any()))
                 .thenReturn(5L);
 
-        service.dergoKodinPerFjalekalimin("menaxher", "045380871");
+        service.dergoKodinPerFjalekalimin("menaxher", "besa");
         verify(derguesi, never()).dergo(anyString(), anyString());
     }
 
     @Test
     void fjalekalimi_llojiGabim_400() {
         assertThrows(IllegalArgumentException.class,
-                () -> service.dergoKodinPerFjalekalimin("admin", "045380871"));
+                () -> service.dergoKodinPerFjalekalimin("admin", "besa"));
+    }
+
+    @Test
+    void fjalekalimi_menaxherIKerkuarSiPuntor_asgjeNukDergohet() {
+        // "besa" is a manager: the worker button must not find her
+        service.dergoKodinPerFjalekalimin("puntor", "besa");
+        verify(derguesi, never()).dergo(anyString(), anyString());
+    }
+
+    @Test
+    void fjalekalimi_paTelefonValid_asgjeNukDergohet() {
+        menaxher.setNumriTelefonit("abc");
+        service.dergoKodinPerFjalekalimin("menaxher", "besa");
+        verify(derguesi, never()).dergo(anyString(), anyString());
+    }
+
+    @Test
+    void fjalekalimi_paUsername_400() {
+        assertThrows(IllegalArgumentException.class, () -> service.dergoKodinPerFjalekalimin("menaxher", " "));
     }
 
     @Test
     void fjalekalimi_dergimiDeshtoi_503() {
         doThrow(new DergimiDeshtoiException("x")).when(derguesi).dergo(anyString(), anyString());
         assertThrows(DergimiDeshtoiException.class,
-                () -> service.dergoKodinPerFjalekalimin("menaxher", "045380871"));
+                () -> service.dergoKodinPerFjalekalimin("menaxher", "besa"));
     }
 
     @Test
     void verifiko_kodiSakte_tokenDheNdryshimi() {
-        Object[] r = dergoFjalekalimin("menaxher", "045380871");
+        Object[] r = dergoFjalekalimin("menaxher", "besa");
         VerifikimiOtp o = (VerifikimiOtp) r[0];
         kodiIHapur(o);
 
-        String token = service.verifikoKodinPerFjalekalimin("menaxher", "045380871", (String) r[1]);
+        String token = service.verifikoKodinPerFjalekalimin("menaxher", "besa", (String) r[1]);
 
         assertTrue(jwtUtil.validatePasswordResetToken(token));
         assertFalse(jwtUtil.validateToken(token), "must not work as an access token");
@@ -189,51 +213,51 @@ class OtpServiceTest {
 
     @Test
     void verifiko_kodiGabim_400() {
-        Object[] r = dergoFjalekalimin("menaxher", "045380871");
+        Object[] r = dergoFjalekalimin("menaxher", "besa");
         kodiIHapur((VerifikimiOtp) r[0]);
         String gabim = "123456".equals(r[1]) ? "654321" : "123456";
 
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
-                () -> service.verifikoKodinPerFjalekalimin("menaxher", "045380871", gabim));
+                () -> service.verifikoKodinPerFjalekalimin("menaxher", "besa", gabim));
         assertEquals(OtpService.KODI_I_PASAKTE, e.getMessage());
     }
 
     @Test
     void verifiko_skaduar_400() {
-        Object[] r = dergoFjalekalimin("menaxher", "045380871");
+        Object[] r = dergoFjalekalimin("menaxher", "besa");
         VerifikimiOtp o = (VerifikimiOtp) r[0];
         o.setDataSkadimit(TANI);
         kodiIHapur(o);
 
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
-                () -> service.verifikoKodinPerFjalekalimin("menaxher", "045380871", (String) r[1]));
+                () -> service.verifikoKodinPerFjalekalimin("menaxher", "besa", (String) r[1]));
         assertEquals(OtpService.KODI_KA_SKADUAR, e.getMessage());
     }
 
     @Test
     void verifiko_paTentativa_400EdheMeKodSakte() {
-        Object[] r = dergoFjalekalimin("menaxher", "045380871");
+        Object[] r = dergoFjalekalimin("menaxher", "besa");
         kodiIHapur((VerifikimiOtp) r[0]);
         when(otpRepository.merrTentative(anyLong(), anyInt())).thenReturn(0);
 
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
-                () -> service.verifikoKodinPerFjalekalimin("menaxher", "045380871", (String) r[1]));
+                () -> service.verifikoKodinPerFjalekalimin("menaxher", "besa", (String) r[1]));
         assertEquals(OtpService.SHUME_TENTATIVA, e.getMessage());
     }
 
     @Test
     void verifiko_paKod_400() {
         assertThrows(IllegalArgumentException.class,
-                () -> service.verifikoKodinPerFjalekalimin("menaxher", "045380871", "123456"));
+                () -> service.verifikoKodinPerFjalekalimin("menaxher", "besa", "123456"));
         assertThrows(IllegalArgumentException.class,
-                () -> service.verifikoKodinPerFjalekalimin("menaxher", "045380871", "12ab"));
+                () -> service.verifikoKodinPerFjalekalimin("menaxher", "besa", "12ab"));
     }
 
     @Test
     void ndrysho_tokeniPerdorurTashme_400() {
-        Object[] r = dergoFjalekalimin("menaxher", "045380871");
+        Object[] r = dergoFjalekalimin("menaxher", "besa");
         kodiIHapur((VerifikimiOtp) r[0]);
-        String token = service.verifikoKodinPerFjalekalimin("menaxher", "045380871", (String) r[1]);
+        String token = service.verifikoKodinPerFjalekalimin("menaxher", "besa", (String) r[1]);
         when(otpRepository.shenoSiTePerdorur(anyLong(), any())).thenReturn(0);
 
         assertThrows(IllegalArgumentException.class, () -> service.ndryshoFjalekalimin(token, "fjalekalimi-ri"));
@@ -242,9 +266,9 @@ class OtpServiceTest {
 
     @Test
     void ndrysho_tenantTjeter_400() {
-        Object[] r = dergoFjalekalimin("menaxher", "045380871");
+        Object[] r = dergoFjalekalimin("menaxher", "besa");
         kodiIHapur((VerifikimiOtp) r[0]);
-        String token = service.verifikoKodinPerFjalekalimin("menaxher", "045380871", (String) r[1]);
+        String token = service.verifikoKodinPerFjalekalimin("menaxher", "besa", (String) r[1]);
         TenantContext.setTenantId(6L);
 
         assertThrows(IllegalArgumentException.class, () -> service.ndryshoFjalekalimin(token, "fjalekalimi-ri"));
@@ -252,9 +276,9 @@ class OtpServiceTest {
 
     @Test
     void ndrysho_fjalekalimShkurter_400() {
-        Object[] r = dergoFjalekalimin("menaxher", "045380871");
+        Object[] r = dergoFjalekalimin("menaxher", "besa");
         kodiIHapur((VerifikimiOtp) r[0]);
-        String token = service.verifikoKodinPerFjalekalimin("menaxher", "045380871", (String) r[1]);
+        String token = service.verifikoKodinPerFjalekalimin("menaxher", "besa", (String) r[1]);
 
         assertThrows(IllegalArgumentException.class, () -> service.ndryshoFjalekalimin(token, "short"));
         verify(otpRepository, never()).shenoSiTePerdorur(anyLong(), any());
@@ -314,8 +338,8 @@ class OtpServiceTest {
 
         String numri = service.ndryshoTelefonin("ROLE_MENAXHER", 1L, "044 999 888", kodi.getValue());
 
-        assertEquals("+38344999888", numri);
-        assertEquals("+38344999888", menaxher.getNumriTelefonit());
+        assertEquals("044999888", numri);
+        assertEquals("044999888", menaxher.getNumriTelefonit());
         verify(otpRepository).shenoSiTePerdorur(100L, TANI);
         verify(menaxheriRepository).saveAndFlush(menaxher);
     }

@@ -144,14 +144,14 @@ Access rules come from `SecurityConfig` **plus** extra role checks inside contro
 | POST | `/auth/company/login`, `/refresh`, `/enrollment/code`, `/enrollment/verify` | see §4 |
 
 ### OTP codes — `OtpController` (`OtpService`, table `verifikimi_otp`)
-Codes: 6 digits, BCrypt hash, valid 5 min, 5 attempts (counted atomically; a correct try counts too), a new code replaces the user's older open one. Sending: max 1 per minute and 5 per hour per number (+ 5 per hour per user for a phone change). Numbers are compared after normalizing to E.164 (`TelefoniFormat`), because saved numbers come in any form. Sent.dm failure / no key → 503, too many → 429 (`DergimiDeshtoiException`, `TeShumeKerkesaException`).
+Codes: 6 digits, BCrypt hash, valid 5 min, 5 attempts (counted atomically; a correct try counts too), a new code replaces the user's older open one. Sending: max 1 per minute and 5 per hour per number (+ 5 per hour per user for a phone change). Numbers are normalized to E.164 (`TelefoniFormat`) for sending and comparing, because saved numbers come in any form. Sent.dm failure / no key → 503, too many → 429 (`DergimiDeshtoiException`, `TeShumeKerkesaException`).
 | Method | Path | Access | Notes |
 |---|---|---|---|
-| POST | `/auth/fjalekalimi/kodi` | public (+ `X-Tenant-ID`) | `{lloji: "menaxher"/"puntor", numriTelefonit}` → always 200 `{message, skadonPasMinutave}`: unknown number, inactive worker, several users with the number or too many codes send nothing (numbers can't be probed) |
-| POST | `/auth/fjalekalimi/verifiko` | public | `{lloji, numriTelefonit, kodi}` → `{resetToken, skadonPasMinutave: 10}`; wrong / expired / no attempts left → 400. The code stays open until the password is changed |
+| POST | `/auth/fjalekalimi/kodi` | public (+ `X-Tenant-ID`) | `{lloji: "menaxher"/"puntor", username}` (lloji = the app's login button) → the code goes to the phone **saved on that account** (normalized to E.164). Always 200 `{message, skadonPasMinutave}`: unknown username, a username of the other type, inactive worker, no valid phone saved or too many codes send nothing (usernames can't be probed) |
+| POST | `/auth/fjalekalimi/verifiko` | public | `{lloji, username, kodi}` → `{resetToken, skadonPasMinutave: 10}`; wrong / expired / no attempts left → 400. The code stays open until the password is changed |
 | POST | `/auth/fjalekalimi/ndrysho` | public | `{resetToken, fjalekalimiRi}` (min 8) → 204. Marks the code used (token works once); token tenant must match. Existing JWTs stay valid |
 | POST | `/llogaria/telefoni/kodi` | P/M | `{numriTelefonit}` = the **new** number, the code goes there. Current number or used by another user of the same type → 400 |
-| PUT | `/llogaria/telefoni` | P/M | `{numriTelefonit, kodi}` → `{numriTelefonit}`, saved in E.164 form. The number is checked before the code, so a taken number doesn't use the code up |
+| PUT | `/llogaria/telefoni` | P/M | `{numriTelefonit, kodi}` → `{numriTelefonit}`, saved like the other numbers: `0XXXXXXXX` for +383 (`app.otp.prefiksi-i-shtetit`), a foreign number in E.164 form. The number is checked before the code, so a taken number doesn't use the code up |
 
 Reset token (`JwtUtil.generatePasswordResetToken`): `type=PASSWORD_RESET`, `id`, `role`, `tenantId`, `otpId`, 10 min; no other validator accepts it. The old direct phone changes (`PUT /puntori/data`, `PUT /menaxheri/update`) still work without a code until the app uses the new flow.
 
@@ -353,7 +353,7 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 - `GET /company/me` reads the legal rates from `dbo.tatimet` with JDBC (app login), not through the tenant connection, so it works even if a tenant user lacks `GRANT SELECT ON dbo.tatimet`. Tax **calculations** still read through the tenant connection and need that grant.
 - If `sql/migrations/2026-12-03_companyauth_normat.sql` (v0.2.13, removed in v0.2.15) was run, `dbo.companyauth` has unused columns `tvsh_perqindja`, `pensioni_puntori_perqindja`, `pensioni_punedhenesi_perqindja`; they can be dropped.
 - The enrollment code is returned in the API response (dev mode); production should send it via email/SMS (`OtpDerguesi` could be reused).
-- The forgotten-password lookup loads all managers / workers of the tenant to compare normalized numbers (fine for small companies). Two users of the same type with one number → no code is sent to either.
+- The phone-change uniqueness check loads all managers / workers of the tenant to compare normalized numbers (fine for small companies).
 - `ofertat` FKs must reference `menaxheri` / `klienti` (not `menaxheret` / `klientet`). An earlier ad-hoc script used the wrong names and silently skipped the FKs; `sql/migrations/2026-12-04_ofertat.sql` creates the table where missing, adds `pershkrimi` where missing, and adds the FKs.
 - `.vscode/` is gitignored.
 - A Spring bean with more than one constructor (e.g. an extra one for tests with a `Clock`) **must mark the real one `@Autowired`**, or the app fails at startup ("No default constructor found"; v0.2.22 went down this way). CI skips tests, so `BeanKonstruktoretTest` / `MolerApplicationTests` only help when tests are run locally.
@@ -366,6 +366,8 @@ Columns marked `insertable=false, updatable=false` (e.g. all `data_krijimit`) ar
 ## Changelog
 
 Newest first. Add an entry on every push (see the standing instruction at the top).
+
+- **v0.2.54** (2026-12-18) — **API change (not used by any app yet):** the forgotten password works by username: `POST /auth/fjalekalimi/kodi` and `/verifiko` take `username` instead of `numriTelefonit`; the code goes to the phone saved on that manager / worker account (type from `lloji`). `PUT /llogaria/telefoni` saves the new number as `0XXXXXXXX` (like the app and the other endpoints) instead of `+383…`, and returns that form. No DB change. Tests: `OtpServiceTest`.
 
 - **v0.2.53** (2026-12-18) — OTP codes through Sent.dm (new Maven dependency `dm.sent:sent-java` 0.53.0). New table `verifikimi_otp` (already added by hand in every tenant schema; record `sql/migrations/2026-12-18_verifikimi_otp.sql`; new tenants via `db/TenantPatches.sql`). New `OtpController` / `OtpService`: forgotten password `POST /auth/fjalekalimi/kodi`, `/verifiko` (→ reset token), `/ndrysho`; phone change `POST /llogaria/telefoni/kodi`, `PUT /llogaria/telefoni` (P/M in `SecurityConfig`). New reset token type `PASSWORD_RESET` in `JwtUtil`, 429 / 503 handlers. Existing endpoints unchanged. **Set `SENT_DM_API_KEY` in Azure** (optional `OTP_TEMPLATE_SLUG`, `OTP_KANALI`, `OTP_PREFIKSI_SHTETIT`). Tests: `OtpServiceTest`, `TelefoniFormatTest`, `SentDmOtpDerguesiTest`.
 
